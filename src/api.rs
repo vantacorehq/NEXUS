@@ -6,7 +6,7 @@ use axum::{
     http::{header::AUTHORIZATION, Request, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::get,
     extract::DefaultBodyLimit,
     Json, Router,
 };
