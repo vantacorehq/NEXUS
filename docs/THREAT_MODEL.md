@@ -18,10 +18,11 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 - Policy decisions are persisted alongside the event they evaluate.
 
 ## Explicit limitations
-- No authentication, tenant authorization, network listener, encryption-at-rest, key management, or external timestamping is included in this local CLI runtime.
+- The HTTP API uses one process-wide bearer token. It does not provide per-tenant authorization, token rotation, TLS termination, rate limiting, or encryption-at-rest.
+- The local database has no external key management or independently signed chain-head anchoring.
 - SHA-256 chaining provides tamper evidence, not non-repudiation.
 - Risk scoring is a transparent baseline, not a trained fraud or abuse classifier.
 - Operators must protect policy files and database backups with host-level access controls.
 
 ## Production hardening path
-Introduce authenticated ingestion, tenant-scoped authorization, key-backed signatures, external chain-head anchoring, retention controls, schema migrations, observability, and load-tested streaming adapters before exposing this runtime to untrusted networks.
+Introduce tenant-scoped credentials and authorization, key-backed signatures, external chain-head anchoring, retention controls, versioned schema migrations, observability, and load-tested streaming adapters before exposing this runtime to untrusted networks.
