@@ -206,13 +206,14 @@ mod tests {
     use serde_json::json;
     use tower::ServiceExt;
 
-    fn test_router() -> Router {
+    fn test_router() -> (Router, Arc<Mutex<Store>>) {
+        let store = Arc::new(Mutex::new(Store::open(":memory:").unwrap()));
         let state = ApiState {
-            store: Arc::new(Mutex::new(Store::open(":memory:").unwrap())),
+            store: store.clone(),
             policy: Arc::new(Policy::default()),
             token: Arc::new("t".repeat(40)),
         };
-        router(state)
+        (router(state), store)
     }
 
     fn event(id: &str) -> Value {
@@ -224,9 +225,20 @@ mod tests {
         })
     }
 
+    fn authorized_request(method: Method, uri: &str, body: Value) -> Request<Body> {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {}", "t".repeat(40)))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    }
+
     #[tokio::test]
     async fn health_endpoint_is_public() {
-        let response = test_router().oneshot(
+        let (app, _) = test_router();
+        let response = app.oneshot(
             Request::builder().uri("/healthz").body(Body::empty()).unwrap()
         ).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -234,44 +246,55 @@ mod tests {
 
     #[tokio::test]
     async fn protected_routes_reject_missing_token() {
-        let response = test_router().oneshot(
+        let (app, _) = test_router();
+        let response = app.oneshot(
             Request::builder().uri("/v1/report").body(Body::empty()).unwrap()
         ).await.unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
-    async fn authenticated_ingestion_is_auditable() {
-        let response = test_router().oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri("/v1/events")
-                .header(header::AUTHORIZATION, format!("Bearer {}", "t".repeat(40)))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(event("api-event-1").to_string()))
-                .unwrap()
-        ).await.unwrap();
+    async fn authenticated_ingestion_persists_verifiable_evidence() {
+        let (app, store) = test_router();
+        let response = app.oneshot(authorized_request(
+            Method::POST, "/v1/events", event("api-event-1")
+        )).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
         let parsed: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(parsed["accepted"], 1);
         assert!(parsed["events"][0]["allowed"].as_bool().unwrap());
+
+        let store = store.lock().unwrap();
+        assert_eq!(store.event_count().unwrap(), 1);
+        ledger::verify(&store.evidence().unwrap()).unwrap();
     }
 
     #[tokio::test]
-    async fn invalid_batch_is_rejected_without_persisting() {
-        let app = test_router();
+    async fn invalid_batch_is_rejected_without_persisting_any_event() {
+        let (app, store) = test_router();
         let mut invalid = event("bad-event");
         invalid["cost_usd"] = json!(-1.0);
-        let response = app.oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri("/v1/events")
-                .header(header::AUTHORIZATION, format!("Bearer {}", "t".repeat(40)))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(json!([event("valid-first"), invalid]).to_string()))
-                .unwrap()
-        ).await.unwrap();
+        let response = app.oneshot(authorized_request(
+            Method::POST, "/v1/events", json!([event("valid-first"), invalid])
+        )).await.unwrap();
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(store.lock().unwrap().event_count().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn policy_denials_are_recorded_as_evidence() {
+        let (app, store) = test_router();
+        let mut blocked = event("blocked-event");
+        blocked["event_type"] = json!("credential.export");
+        let response = app.oneshot(authorized_request(
+            Method::POST, "/v1/events", blocked
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let parsed: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(parsed["denied"], 1);
+        assert_eq!(parsed["events"][0]["allowed"], false);
+        assert_eq!(store.lock().unwrap().event_count().unwrap(), 1);
     }
 }
