@@ -17,3 +17,12 @@ Policy denials are stored rather than discarded. The CLI reports ALLOW or DENY, 
 ## Recovery
 
 After restoring a database, run `nexus verify` before using its evidence as an audit source. A failed verification is an integrity incident; preserve the database copy and investigate rather than rewriting records.
+
+
+## Atomic batches and tenant reports
+
+The CLI accepts at most 10,000 events per input file. The complete batch is validated and inserted in one SQLite transaction. A duplicate identifier, invalid event, or storage error rolls back the whole batch; the operator can correct the source and retry without a partially ingested batch.
+
+Use `nexus report --tenant TENANT_ID` to scope event counts, attributed cost, denials, and high-risk counts to one tenant. The evidence chain remains database-wide so its ordering and hash continuity can be verified as one sequence.
+
+Event attributes are limited to 64 KiB after JSON serialization. Identifiers and resource fields have explicit byte limits to prevent unbounded payload growth.
