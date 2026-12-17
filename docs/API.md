@@ -5,7 +5,7 @@ Base URL: `http://127.0.0.1:8080` by default.
 All `/v1/*` routes require:
 
 ```http
-Authorization: Bearer <NEXUS_API_TOKEN>
+Authorization: Bearer <tenant-specific-token>
 ```
 
 The server requires `NEXUS_TENANT_TOKENS` to contain a JSON object mapping tenant IDs to distinct bearer tokens of at least 32 bytes. Tokens are compared in constant time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes.
