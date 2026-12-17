@@ -28,3 +28,5 @@ jobs:
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Build release
         run: cargo build --release
+      - name: Run ingestion benchmark
+        run: cargo bench --bench ingestion
