@@ -163,7 +163,7 @@ CI checks formatting, tests, Clippy, a release build, and the ingestion benchmar
 - [x] Transactional local event store
 - [x] Hash-linked evidence and verification
 - [x] Cost and operational aggregates
-- [x] Authenticated bounded ingestion API (single process-wide token; not tenant-isolated)
+- [x] Authenticated bounded ingestion API with tenant-bound credentials and report isolation
 - [ ] External chain-head anchoring and signing
 - [ ] Streaming adapters and back-pressure controls
 - [ ] Identity graph and cross-domain correlation
