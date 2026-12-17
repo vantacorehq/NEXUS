@@ -82,6 +82,28 @@ impl Store {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))?)
     }
 
+    pub fn events_for_tenant(&self, tenant_id: &str, limit: i64, offset: i64) -> anyhow::Result<Vec<(Event, Decision)>> {
+        anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
+        anyhow::ensure!((1..=100).contains(&limit), "limit must be between 1 and 100");
+        anyhow::ensure!(offset >= 0, "offset cannot be negative");
+        let mut statement = self.conn.prepare(
+            "SELECT payload_json,decision_json FROM events
+             WHERE tenant_id=?1 ORDER BY occurred_at DESC,event_id ASC LIMIT ?2 OFFSET ?3"
+        )?;
+        let rows = statement.query_map(params![tenant_id, limit, offset], |row| {
+            let event_json: String = row.get(0)?;
+            let decision_json: String = row.get(1)?;
+            let event = serde_json::from_str(&event_json).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error))
+            })?;
+            let decision = serde_json::from_str(&decision_json).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(error))
+            })?;
+            Ok((event, decision))
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
     pub fn evidence_count(&self) -> anyhow::Result<i64> {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM evidence", [], |row| row.get(0))?)
     }
@@ -217,6 +239,21 @@ mod tests {
         connection.pragma_update(None, "user_version", 99).unwrap();
         drop(connection);
         assert!(Store::open(path.to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn tenant_event_listing_is_scoped_and_stably_ordered() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        for (id, tenant, timestamp) in [("older", "alpha", 10), ("newer", "alpha", 20), ("foreign", "beta", 30)] {
+            let mut event = sample(id, tenant);
+            event.occurred_at = timestamp;
+            store.ingest(&event, &policy.evaluate(&event)).unwrap();
+        }
+        let page = store.events_for_tenant("alpha", 1, 0).unwrap();
+        assert_eq!(page.len(), 1);
+        assert_eq!(page[0].0.event_id, "newer");
+        assert_eq!(store.events_for_tenant("alpha", 10, 0).unwrap().len(), 2);
     }
 
     #[test]
