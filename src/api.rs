@@ -280,6 +280,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn tenant_token_cannot_ingest_for_another_tenant() {
+        let (app, store) = test_router();
+        let mut foreign = event("foreign-tenant-event");
+        foreign["tenant_id"] = json!("tenant-b");
+        let response = app.oneshot(authorized_request(
+            Method::POST, "/v1/events", foreign
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(store.lock().unwrap().event_count().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn tenant_token_cannot_read_another_tenants_report() {
+        let (app, _) = test_router();
+        let response = app.oneshot(authorized_request(
+            Method::GET, "/v1/report?tenant=tenant-b", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
     async fn authenticated_ingestion_persists_verifiable_evidence() {
         let (app, store) = test_router();
         let response = app.oneshot(authorized_request(
