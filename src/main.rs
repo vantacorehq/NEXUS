@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use nexus::{ledger, Event, Policy, Store};
+use nexus::{api, ledger, Event, Policy, Store};
 use std::{fs, path::PathBuf};
 
 #[derive(Parser)]
@@ -24,9 +24,25 @@ enum Command {
         #[arg(long, default_value = "nexus.db")] db: String,
         #[arg(long)] tenant: Option<String>,
     },
+    /// Start the authenticated HTTP ingestion and audit API.
+    Serve {
+        #[arg(long, default_value = "nexus.db")] db: String,
+        #[arg(long, default_value = "127.0.0.1:8080")] bind: String,
+        #[arg(long)] policy: Option<PathBuf>,
+    },
 }
 
-fn main() -> Result<()> {
+fn load_policy(path: Option<PathBuf>) -> Result<Policy> {
+    let policy = match path {
+        Some(path) => serde_json::from_str::<Policy>(&fs::read_to_string(path)?)?,
+        None => Policy::default(),
+    };
+    policy.validate()?;
+    Ok(policy)
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Init { db } => {
             let store = Store::open(&db)?;
@@ -39,11 +55,7 @@ fn main() -> Result<()> {
             let events: Vec<Event> = if value.is_array() { serde_json::from_value(value)? } else { vec![serde_json::from_value(value)?] };
             anyhow::ensure!(!events.is_empty(), "input batch cannot be empty");
             anyhow::ensure!(events.len() <= 10_000, "batch exceeds the 10,000-event CLI limit");
-            let policy = match policy {
-                Some(path) => serde_json::from_str::<Policy>(&fs::read_to_string(path)?)?,
-                None => Policy::default(),
-            };
-            policy.validate()?;
+            let policy = load_policy(policy)?;
             let batch = events.into_iter().map(|event| {
                 let decision = policy.evaluate(&event);
                 (event, decision)
@@ -77,6 +89,9 @@ fn main() -> Result<()> {
             println!("Policy denials: {denied}");
             println!("High-risk events: {high_risk}");
             println!("Evidence records: {}", store.evidence()?.len());
+        }
+        Command::Serve { db, bind, policy } => {
+            api::serve(&db, &bind, load_policy(policy)?).await?;
         }
     }
     Ok(())
