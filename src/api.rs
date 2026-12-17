@@ -255,10 +255,7 @@ mod tests {
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
         let parsed: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(parsed["accepted"], 1);
-        assert_eq!(parsed["events"][0]["allowed"], true);
-
-        let verification = test_router();
-        let _ = verification;
+        assert!(parsed["events"][0]["allowed"].as_bool().unwrap());
     }
 
     #[tokio::test]
