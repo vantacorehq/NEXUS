@@ -38,6 +38,7 @@ fn main() -> Result<()> {
             let value: serde_json::Value = serde_json::from_str(&raw).context("input must be valid JSON")?;
             let events: Vec<Event> = if value.is_array() { serde_json::from_value(value)? } else { vec![serde_json::from_value(value)?] };
             anyhow::ensure!(!events.is_empty(), "input batch cannot be empty");
+            anyhow::ensure!(events.len() <= 10_000, "batch exceeds the 10,000-event CLI limit");
             let policy = match policy {
                 Some(path) => serde_json::from_str::<Policy>(&fs::read_to_string(path)?)?,
                 None => Policy::default(),
