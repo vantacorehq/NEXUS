@@ -26,3 +26,12 @@ The CLI accepts at most 10,000 events per input file. The complete batch is vali
 Use `nexus report --tenant TENANT_ID` to scope event counts, attributed cost, denials, and high-risk counts to one tenant. The evidence chain remains database-wide so its ordering and hash continuity can be verified as one sequence.
 
 Event attributes are limited to 64 KiB after JSON serialization. Identifiers and resource fields have explicit byte limits to prevent unbounded payload growth.
+
+
+## HTTP API limits and identity boundary
+
+The HTTP API accepts request bodies up to 16 MiB and batches up to 1,000 events. Each event's attributes remain limited to 64 KiB. The bearer token is compared in constant time. A single process-wide token authenticates every caller; it is not tenant identity and does not isolate tenants. Do not use the API as a multi-customer hosted service until tenant-bound credentials and authorization are implemented.
+
+## Evidence verification cost
+
+CLI and API chain verification read evidence rows sequentially and recompute each hash without loading the entire ledger into memory. Verification time remains linear in the number of records. Reports use a database count query rather than materializing the evidence chain.
