@@ -63,8 +63,7 @@ mod tests {
     use super::*;
     #[test]
     fn rejects_invalid_cost_threshold() {
-        let mut policy = Policy::default();
-        policy.max_event_cost_usd = f64::NAN;
+        let policy = Policy { max_event_cost_usd: f64::NAN, ..Policy::default() };
         assert!(policy.validate().is_err());
     }
 }
