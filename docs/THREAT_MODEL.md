@@ -18,7 +18,7 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 - Policy decisions are persisted alongside the event they evaluate.
 
 ## Explicit limitations
-- The HTTP API uses one process-wide bearer token. It does not provide per-tenant authorization, token rotation, TLS termination, rate limiting, or encryption-at-rest.
+- The HTTP API uses distinct tenant-bound bearer tokens and enforces tenant scope on ingestion and reports. It does not provide token rotation, TLS termination, rate limiting, or encryption-at-rest.
 - The local database has no external key management or independently signed chain-head anchoring.
 - SHA-256 chaining provides tamper evidence, not non-repudiation.
 - Risk scoring is a transparent baseline, not a trained fraud or abuse classifier.
