@@ -1,0 +1,35 @@
+# Architecture
+
+NEXUS follows an append-only event path. Domain adapters normalize activity into a shared event envelope; the control plane evaluates policy and risk; the evidence subsystem records the decision and its input in a verifiable chain.
+
+```mermaid
+flowchart LR
+  A[Agents / Services] --> B[Event Envelope]
+  B --> C[Validation]
+  C --> D[Policy Engine]
+  C --> E[Risk Engine]
+  D --> F[Evidence Ledger]
+  E --> F
+  F --> G[SQLite WAL Store]
+  G --> H[Audit / Verify]
+  G --> I[Cost & Operations Report]
+```
+
+## Implemented boundary
+
+- Validated tenant-scoped event envelope.
+- Deterministic policy evaluation with versioned policy metadata.
+- Explainable risk scoring.
+- Transactional event and decision persistence in SQLite WAL mode.
+- SHA-256 hash-linked evidence sequence.
+- CLI for initialization, ingestion, verification, and aggregate reporting.
+
+Denied events are retained as evidence. A control system must preserve attempted actions and their decisions, not erase rejected activity.
+
+## Evidence model
+
+Each record commits to its sequence number, event identifier, previous record hash, and serialized event/decision payload. Verification recomputes every hash and checks sequence continuity. This is tamper-evident, not a digital signature or external timestamp authority. An attacker able to rewrite the entire database can rebuild the chain; production deployments should anchor chain heads independently.
+
+## Integration boundaries
+
+Adapters for agent runtimes, commerce systems, social platforms, and data pipelines should translate source-specific records into the shared envelope. Identity resolution, graph correlation, distributed ingestion, and external anchoring are separate capabilities and are not claimed by the current local runtime.

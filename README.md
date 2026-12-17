@@ -1,7 +1,111 @@
 # NEXUS
 
-Unified intelligence infrastructure for autonomous systems, social integrity, commerce risk, data provenance, and real-time business intelligence.
+**Unified intelligence infrastructure for autonomous systems, social integrity, commerce risk, data provenance, and real-time business intelligence.**
 
-NEXUS is an event-driven control and evidence platform. It ingests operational events, evaluates policy, records tamper-evident evidence, computes risk signals, and attributes execution cost.
+NEXUS turns operational activity into governed, explainable, auditable evidence. It gives agents and services a common event contract, evaluates actions against explicit policy, scores risk signals, records accepted and denied activity in a tamper-evident ledger, and attributes execution cost.
 
-> Initial implementation is being assembled in the repository. See the architecture and implementation docs as they land.
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-2021-orange?logo=rust" alt="Rust 2021">
+  <img src="https://img.shields.io/badge/storage-SQLite%20WAL-blue" alt="SQLite WAL">
+  <img src="https://img.shields.io/badge/evidence-SHA--256-6f42c1" alt="SHA-256 evidence">
+  <img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="Apache 2.0">
+</p>
+
+## What it does
+
+| Capability | Runtime behavior |
+|---|---|
+| Event fabric | Validates a shared, tenant-scoped event envelope |
+| Agent control | Evaluates actor presence, cost limits, blocked actions, and provenance requirements |
+| Risk engine | Produces an explainable 0–100 baseline score |
+| Evidence ledger | Commits event + decision into a SHA-256 hash-linked sequence |
+| Cost intelligence | Aggregates attributed USD cost |
+| Operations | CLI for ingestion, verification, and reporting |
+
+A rejected action remains in the evidence trail. NEXUS records what was attempted and why policy rejected it.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  A[Agents / APIs / Commerce / Data] --> B[Normalized Event]
+  B --> C{Validation}
+  C -->|valid| D[Policy Engine]
+  C -->|valid| E[Risk Engine]
+  C -->|invalid| X[Reject Input]
+  D --> F[Decision + Evidence]
+  E --> F
+  F --> G[(SQLite WAL)]
+  G --> H[Integrity Verification]
+  G --> I[Cost & Risk Report]
+```
+
+See [Architecture](docs/ARCHITECTURE.md), [Threat Model](docs/THREAT_MODEL.md), and [Operations](docs/OPERATIONS.md).
+
+## Quick start
+
+Requires stable Rust (1.75+) and Cargo.
+
+```bash
+cargo build --release
+cargo test --all-targets
+```
+
+Initialize and ingest:
+
+```bash
+./target/release/nexus init --db nexus.db
+./target/release/nexus ingest --db nexus.db --file examples/events.json --policy config/policy.example.json
+./target/release/nexus verify --db nexus.db
+./target/release/nexus report --db nexus.db
+```
+
+The CLI accepts one JSON object or an array of event objects. Policy denials are persisted as evidence. Event identifiers are unique; duplicate retries fail safely without partial evidence.
+
+## Policy configuration
+
+```json
+{
+  "version": "production-1",
+  "require_actor": true,
+  "max_event_cost_usd": 25.0,
+  "blocked_event_types": ["guardrail.override", "credential.export"],
+  "deny_unverified_provenance": true
+}
+```
+
+Every decision includes its policy version, allow/deny outcome, risk score, and machine-readable reason codes.
+
+## Integrity boundary
+
+The ledger detects payload modification, deletion, insertion, and reordering when verified against the retained chain. SQLite transactions ensure event and evidence writes commit together. The chain is **tamper-evident, not immutable**: a privileged attacker able to rewrite the entire database can rebuild it. See the [threat model](docs/THREAT_MODEL.md).
+
+## Development
+
+```bash
+cargo fmt --all -- --check
+cargo test --all-targets
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
+CI checks formatting, tests, Clippy, and a release build.
+
+## Roadmap
+
+- [x] Shared event contract and validation
+- [x] Versioned policy evaluation
+- [x] Explainable baseline risk scoring
+- [x] Transactional local event store
+- [x] Hash-linked evidence and verification
+- [x] Cost and operational aggregates
+- [ ] Authenticated multi-tenant ingestion API
+- [ ] External chain-head anchoring and signing
+- [ ] Streaming adapters and back-pressure controls
+- [ ] Identity graph and cross-domain correlation
+- [ ] Domain packs for agent operations, commerce, and social integrity
+
+Roadmap items are not represented as implemented functionality.
+
+## License
+
+Apache-2.0.
