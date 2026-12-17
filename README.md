@@ -77,6 +77,37 @@ The CLI accepts one JSON object or an array of up to 10,000 event objects. A bat
 
 Every decision includes its policy version, allow/deny outcome, risk score, and machine-readable reason codes.
 
+## Authenticated HTTP API
+
+Start the local API with a policy file:
+
+```bash
+export NEXUS_API_TOKEN="$(openssl rand -hex 32)"
+./target/release/nexus serve --db nexus.db --bind 127.0.0.1:8080 --policy config/policy.example.json
+```
+
+The server refuses to start without a bearer token of at least 32 bytes. Keep the token out of source control and process logs. The default bind is loopback; expose it only behind a TLS-terminating reverse proxy and network access controls.
+
+| Method | Endpoint | Authentication | Purpose |
+|---|---|---|---|
+| GET | `/healthz` | No | Liveness check |
+| POST | `/v1/events` | Bearer token | Ingest one event or an atomic batch (maximum 1,000) |
+| GET | `/v1/report` | Bearer token | Cost, denial, and risk aggregates; optional `?tenant=...` |
+| GET | `/v1/evidence/verify` | Bearer token | Verify the complete evidence chain |
+
+Example:
+
+```bash
+curl -sS http://127.0.0.1:8080/v1/events \\
+  -H "Authorization: Bearer $NEXUS_API_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  --data @examples/events.json
+```
+
+A successful HTTP ingestion response includes per-event decisions, reason codes, policy versions, and evidence hashes. Invalid input is rejected before the transaction; duplicate IDs or database conflicts roll back the entire batch. Policy-denied events are stored and returned as denied decisions.
+
+See [HTTP API contract](docs/API.md) for response shapes and operational notes.
+
 ## Integrity boundary
 
 The ledger detects payload modification, deletion, insertion, and reordering when verified against the retained chain. SQLite transactions ensure event and evidence writes commit together. The chain is **tamper-evident, not immutable**: a privileged attacker able to rewrite the entire database can rebuild it. See the [threat model](docs/THREAT_MODEL.md).
