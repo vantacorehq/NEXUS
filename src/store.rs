@@ -1,6 +1,5 @@
 use crate::{ledger, model::{Decision, Event, EvidenceRecord}};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
-use serde_json::Value;
 
 pub struct Store { conn: Connection }
 
