@@ -17,7 +17,7 @@ flowchart LR
 
 ## HTTP control plane
 
-The optional Axum API exposes health, authenticated event ingestion, tenant-filtered reporting, and full-chain verification. All versioned routes require a bearer token supplied through `NEXUS_API_TOKEN`; the process refuses to start with a missing or short token. The default listener binds to loopback. Deployments that need remote access must terminate TLS at a trusted proxy and restrict network ingress.
+The optional Axum API exposes health, authenticated event ingestion, tenant-filtered reporting, and full-chain verification. All versioned routes require a tenant-bound bearer token supplied through `NEXUS_TENANT_TOKENS`; startup rejects missing, short, or duplicate credentials. Ingestion and reports are restricted to the authenticated tenant. The default listener binds to loopback. Deployments that need remote access must terminate TLS at a trusted proxy and restrict network ingress.
 
 The API accepts bounded batches and uses the same transactional store as the CLI. A batch is all-or-nothing: malformed events are rejected before persistence, and uniqueness or storage conflicts roll back the transaction.
 
