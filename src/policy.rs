@@ -24,6 +24,15 @@ impl Default for Policy {
 }
 
 impl Policy {
+    pub fn validate(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.version.trim().is_empty(), "policy version cannot be empty");
+        anyhow::ensure!(self.max_event_cost_usd.is_finite() && self.max_event_cost_usd >= 0.0,
+            "max_event_cost_usd must be finite and non-negative");
+        anyhow::ensure!(self.blocked_event_types.iter().all(|v| !v.trim().is_empty()),
+            "blocked event types cannot contain empty values");
+        Ok(())
+    }
+
     pub fn evaluate(&self, event: &Event) -> Decision {
         let mut reasons = Vec::new();
         if self.require_actor && event.actor_id.as_deref().unwrap_or("").trim().is_empty() {
@@ -46,5 +55,16 @@ impl Policy {
             reasons,
             policy_version: self.version.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejects_invalid_cost_threshold() {
+        let mut policy = Policy::default();
+        policy.max_event_cost_usd = f64::NAN;
+        assert!(policy.validate().is_err());
     }
 }
