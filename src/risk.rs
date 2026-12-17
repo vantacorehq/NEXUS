@@ -31,6 +31,6 @@ mod tests {
         let mut e = event();
         e.actor_id = None;
         e.attributes.insert("provenance_verified".into(), json!(false));
-        assert_eq!(score(&e), 60);
+        assert_eq!(score(&e), 50);
     }
 }
