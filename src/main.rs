@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use nexus::{api, ledger, Event, Policy, Store};
+use nexus::{api, Event, Policy, Store};
 use std::{fs, path::PathBuf};
 
 #[derive(Parser)]
