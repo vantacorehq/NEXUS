@@ -9,21 +9,35 @@ impl Store {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "busy_timeout", 5_000)?;
-        conn.execute_batch("
-            CREATE TABLE IF NOT EXISTS events (
-                event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, actor_id TEXT,
-                event_type TEXT NOT NULL, resource TEXT NOT NULL, occurred_at INTEGER NOT NULL,
-                cost_usd REAL NOT NULL CHECK(cost_usd >= 0), payload_json TEXT NOT NULL,
-                decision_json TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_events_tenant_time ON events(tenant_id, occurred_at);
-            CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type);
-            CREATE TABLE IF NOT EXISTS evidence (
-                sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE,
-                previous_hash TEXT NOT NULL, payload_json TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
-                FOREIGN KEY(event_id) REFERENCES events(event_id)
-            );
-        ")?;
+        let schema_version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        anyhow::ensure!(schema_version <= 1,
+            "database schema version {schema_version} is newer than this NEXUS build supports");
+        if schema_version == 0 {
+            conn.execute_batch("
+                BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS events (
+                    event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, actor_id TEXT,
+                    event_type TEXT NOT NULL, resource TEXT NOT NULL, occurred_at INTEGER NOT NULL,
+                    cost_usd REAL NOT NULL CHECK(cost_usd >= 0), payload_json TEXT NOT NULL,
+                    decision_json TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_events_tenant_time ON events(tenant_id, occurred_at);
+                CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type);
+                CREATE TABLE IF NOT EXISTS evidence (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE,
+                    previous_hash TEXT NOT NULL, payload_json TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
+                    FOREIGN KEY(event_id) REFERENCES events(event_id)
+                );
+                PRAGMA user_version = 1;
+                COMMIT;
+            ")?;
+        } else {
+            // Re-assert required indexes on an already initialized database.
+            conn.execute_batch("
+                CREATE INDEX IF NOT EXISTS idx_events_tenant_time ON events(tenant_id, occurred_at);
+                CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type);
+            ")?;
+        }
         Ok(Self { conn })
     }
 
@@ -188,6 +202,37 @@ mod tests {
         assert!(store.ingest_batch(&[(first, policy.evaluate(&sample("new", "tenant-a"))), (duplicate.clone(), policy.evaluate(&duplicate))]).is_err());
         assert_eq!(store.event_count().unwrap(), 1);
         assert_eq!(store.evidence().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn schema_version_is_persisted_and_future_versions_are_rejected() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("schema.db");
+        {
+            let _store = Store::open(path.to_str().unwrap()).unwrap();
+        }
+        let connection = Connection::open(&path).unwrap();
+        let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, 1);
+        connection.pragma_update(None, "user_version", 99).unwrap();
+        drop(connection);
+        assert!(Store::open(path.to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn streaming_verification_matches_materialized_verification() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        for id in ["one", "two", "three"] {
+            let event = sample(id, "tenant-a");
+            store.ingest(&event, &policy.evaluate(&event)).unwrap();
+        }
+        let records = store.evidence().unwrap();
+        ledger::verify(&records).unwrap();
+        let (count, head) = store.verify_evidence_chain().unwrap();
+        assert_eq!(count, 3);
+        assert_eq!(head, records.last().map(|record| record.hash.clone()));
+        assert_eq!(store.evidence_count().unwrap(), 3);
     }
 
     #[test]
