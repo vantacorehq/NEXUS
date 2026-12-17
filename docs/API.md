@@ -8,7 +8,7 @@ All `/v1/*` routes require:
 Authorization: Bearer <NEXUS_API_TOKEN>
 ```
 
-The server requires `NEXUS_API_TOKEN` to be set to at least 32 bytes before startup. The health endpoint is intentionally unauthenticated for liveness probes.
+The server requires `NEXUS_API_TOKEN` to be set to at least 32 bytes before startup. The token comparison is constant-time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes.
 
 ## GET /healthz
 
@@ -40,4 +40,4 @@ Recomputes the full chain and returns `valid`, the number of records verified, a
 
 ## Deployment boundary
 
-The API does not implement TLS termination, user identity, per-tenant authorization, token rotation, rate limiting, or distributed consensus. It uses one bearer token for the process. Keep the listener on loopback unless deployed behind a trusted TLS proxy with network restrictions. Do not expose the service directly to the public internet.
+The API does not implement TLS termination, user identity, per-tenant authorization, token rotation, rate limiting, or distributed consensus. It uses one bearer token for the process; this authenticates access but does not establish tenant identity or tenant isolation. Keep the listener on loopback unless deployed behind a trusted TLS proxy with network restrictions. Do not expose the service directly to the public internet.
