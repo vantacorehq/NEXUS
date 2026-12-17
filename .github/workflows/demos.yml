@@ -28,6 +28,7 @@ jobs:
           git add assets/demos/*.gif
           if ! git diff --cached --quiet; then
             git commit -m "Render animated NEXUS README demos"
+            git pull --rebase origin main
             git push
           else
             echo "Demo assets are already up to date."
