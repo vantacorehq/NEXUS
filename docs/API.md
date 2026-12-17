@@ -31,6 +31,16 @@ A successful response returns `accepted` and `denied` decision counts plus each 
 - `413`: batch exceeds the limit.
 - `422`: event validation failed; no batch records are persisted.
 
+## GET /v1/events
+
+Returns a tenant-scoped event page ordered by occurrence time descending, then event ID ascending.
+
+Query parameters:
+- `limit`: optional, default 50, range 1–100.
+- `offset`: optional, default 0, non-negative.
+
+The authenticated tenant is always applied by the server; callers cannot override it. Each row includes the original event envelope and the recorded policy decision.
+
 ## GET /v1/report
 
 Optional query parameter: `tenant`. The authenticated token is bound to exactly one tenant; omitting the parameter uses that tenant, while requesting another tenant returns `403`. Returns event count, attributed cost, policy denials, high-risk events, and the database-wide evidence-record count. The evidence count is global because the ledger is a single ordered chain.
