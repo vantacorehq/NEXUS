@@ -337,11 +337,9 @@ mod tests {
         {
             let mut store = store.lock().unwrap();
             for (id, tenant) in [("own-event", "tenant-a"), ("foreign-event", "tenant-b")] {
-                let event = serde_json::from_value::<Event>(event(id)).unwrap_or_else(|_| {
-                    let mut value = event(id);
-                    value["tenant_id"] = json!(tenant);
-                    serde_json::from_value(value).unwrap()
-                });
+                let mut value = event(id);
+                value["tenant_id"] = json!(tenant);
+                let event: Event = serde_json::from_value(value).unwrap();
                 store.ingest(&event, &policy.evaluate(&event)).unwrap();
             }
         }
