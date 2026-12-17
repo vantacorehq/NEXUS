@@ -1,4 +1,4 @@
-use crate::{ledger, Event, Policy, Store};
+use crate::{Event, Policy, Store};
 use axum::{
     body::Body,
     extract::{Query, State},
@@ -273,7 +273,7 @@ mod tests {
 
         let store = store.lock().unwrap();
         assert_eq!(store.event_count().unwrap(), 1);
-        ledger::verify(&store.evidence().unwrap()).unwrap();
+        crate::ledger::verify(&store.evidence().unwrap()).unwrap();
     }
 
     #[tokio::test]
