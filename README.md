@@ -133,6 +133,17 @@ See [HTTP API contract](docs/API.md) for response shapes and operational notes.
 
 The ledger detects payload modification, deletion, insertion, and reordering when verified against the retained chain. SQLite transactions ensure event and evidence writes commit together. The chain is **tamper-evident, not immutable**: a privileged attacker able to rewrite the entire database can rebuild it. See the [threat model](docs/THREAT_MODEL.md).
 
+## Benchmark
+
+Run the local transactional ingestion benchmark:
+
+```bash
+cargo bench --bench ingestion
+NEXUS_BENCH_EVENTS=100000 cargo bench --bench ingestion
+```
+
+The harness reports elapsed time and throughput only after verifying every generated evidence record. Results are hardware-, filesystem-, and build-dependent; do not compare runs across different environments as if they were controlled measurements.
+
 ## Development
 
 ```bash
