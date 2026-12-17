@@ -19,7 +19,7 @@ NEXUS turns operational activity into governed, explainable, auditable evidence.
 | Agent control | Evaluates actor presence, cost limits, blocked actions, and provenance requirements |
 | Risk engine | Produces an explainable 0–100 baseline score |
 | Evidence ledger | Commits event + decision into a SHA-256 hash-linked sequence |
-| Cost intelligence | Aggregates attributed USD cost |
+| Cost intelligence | Aggregates attributed USD cost, with tenant-filtered summaries |
 | Operations | CLI for ingestion, verification, and reporting |
 
 A rejected action remains in the evidence trail. NEXUS records what was attempted and why policy rejected it.
@@ -58,9 +58,10 @@ Initialize and ingest:
 ./target/release/nexus ingest --db nexus.db --file examples/events.json --policy config/policy.example.json
 ./target/release/nexus verify --db nexus.db
 ./target/release/nexus report --db nexus.db
+./target/release/nexus report --db nexus.db --tenant acme
 ```
 
-The CLI accepts one JSON object or an array of event objects. Policy denials are persisted as evidence. Event identifiers are unique; duplicate retries fail safely without partial evidence.
+The CLI accepts one JSON object or an array of up to 10,000 event objects. A batch is committed as a single transaction: if any event fails validation or conflicts with an existing identifier, the entire batch rolls back. Policy denials are persisted as evidence. Event identifiers are unique; duplicate retries fail safely without partial evidence. Each event is bounded to 64 KiB of attributes and explicit identifier/resource size limits.
 
 ## Policy configuration
 
