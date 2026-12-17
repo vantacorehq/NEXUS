@@ -8,7 +8,7 @@ All `/v1/*` routes require:
 Authorization: Bearer <NEXUS_API_TOKEN>
 ```
 
-The server requires `NEXUS_API_TOKEN` to be set to at least 32 bytes before startup. The token comparison is constant-time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes.
+The server requires `NEXUS_TENANT_TOKENS` to contain a JSON object mapping tenant IDs to distinct bearer tokens of at least 32 bytes. Tokens are compared in constant time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes.
 
 ## GET /healthz
 
@@ -26,13 +26,14 @@ A successful response returns `accepted` and `denied` decision counts plus each 
 
 - `400`: malformed JSON or empty batch.
 - `401`: missing or invalid bearer token.
+- `403`: the authenticated tenant attempts to ingest or query another tenant.
 - `409`: duplicate identifier or database conflict; transaction is rolled back.
 - `413`: batch exceeds the limit.
 - `422`: event validation failed; no batch records are persisted.
 
 ## GET /v1/report
 
-Optional query parameter: `tenant`. Returns event count, attributed cost, policy denials, high-risk events, and total evidence-record count. The evidence count is global because the ledger is a single ordered chain.
+Optional query parameter: `tenant`. The authenticated token is bound to exactly one tenant; omitting the parameter uses that tenant, while requesting another tenant returns `403`. Returns event count, attributed cost, policy denials, high-risk events, and the database-wide evidence-record count. The evidence count is global because the ledger is a single ordered chain.
 
 ## GET /v1/evidence/verify
 
@@ -40,4 +41,4 @@ Recomputes the full chain and returns `valid`, the number of records verified, a
 
 ## Deployment boundary
 
-The API does not implement TLS termination, user identity, per-tenant authorization, token rotation, rate limiting, or distributed consensus. It uses one bearer token for the process; this authenticates access but does not establish tenant identity or tenant isolation. Keep the listener on loopback unless deployed behind a trusted TLS proxy with network restrictions. Do not expose the service directly to the public internet.
+The API does not implement TLS termination, user identity, per-tenant authorization, token rotation, rate limiting, or distributed consensus. Credentials are tenant-bound: event ingestion rejects a mismatched `tenant_id`, and reports are forcibly scoped to the authenticated tenant. Evidence verification still reports database-wide chain metadata, not event payloads. Keep the listener on loopback unless deployed behind a trusted TLS proxy with network restrictions. Do not expose the service directly to the public internet.
