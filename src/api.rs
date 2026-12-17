@@ -63,6 +63,26 @@ struct VerifyResponse {
 }
 
 #[derive(Debug, Deserialize)]
+struct EventsQuery {
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+struct EventView {
+    event: Event,
+    decision: crate::model::Decision,
+}
+
+#[derive(Debug, Serialize)]
+struct EventsResponse {
+    tenant_id: String,
+    limit: i64,
+    offset: i64,
+    events: Vec<EventView>,
+}
+
+#[derive(Debug, Deserialize)]
 struct ReportQuery {
     tenant: Option<String>,
 }
@@ -95,7 +115,7 @@ pub async fn serve(db: &str, bind: &str, policy: Policy) -> anyhow::Result<()> {
 
 fn router(state: ApiState) -> Router {
     let protected = Router::new()
-        .route("/events", post(ingest))
+        .route("/events", get(list_events).post(ingest))
         .route("/report", get(report))
         .route("/evidence/verify", get(verify))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
@@ -176,6 +196,24 @@ async fn ingest(
         }
     }).collect();
     Ok(Json(IngestResponse { accepted, denied, events: results }))
+}
+
+async fn list_events(
+    State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
+    Query(query): Query<EventsQuery>,
+) -> Result<Json<EventsResponse>, (StatusCode, String)> {
+    let limit = query.limit.unwrap_or(50);
+    let offset = query.offset.unwrap_or(0);
+    if !(1..=100).contains(&limit) || offset < 0 {
+        return Err((StatusCode::BAD_REQUEST, "limit must be 1..=100 and offset must be non-negative".into()));
+    }
+    let store = state.store.lock().map_err(|_| {
+        (StatusCode::INTERNAL_SERVER_ERROR, "database lock is unavailable".into())
+    })?;
+    let records = store.events_for_tenant(&authenticated.0, limit, offset).map_err(internal_error)?;
+    let events = records.into_iter().map(|(event, decision)| EventView { event, decision }).collect();
+    Ok(Json(EventsResponse { tenant_id: authenticated.0, limit, offset, events }))
 }
 
 async fn report(
@@ -290,6 +328,31 @@ mod tests {
         )).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert_eq!(store.lock().unwrap().event_count().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn event_listing_returns_only_authenticated_tenant_records() {
+        let (app, store) = test_router();
+        let policy = Policy::default();
+        {
+            let mut store = store.lock().unwrap();
+            for (id, tenant) in [("own-event", "tenant-a"), ("foreign-event", "tenant-b")] {
+                let event = serde_json::from_value::<Event>(event(id)).unwrap_or_else(|_| {
+                    let mut value = event(id);
+                    value["tenant_id"] = json!(tenant);
+                    serde_json::from_value(value).unwrap()
+                });
+                store.ingest(&event, &policy.evaluate(&event)).unwrap();
+            }
+        }
+        let response = app.oneshot(authorized_request(
+            Method::GET, "/v1/events?limit=50&offset=0", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let parsed: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(parsed["events"].as_array().unwrap().len(), 1);
+        assert_eq!(parsed["events"][0]["event"]["event_id"], "own-event");
     }
 
     #[tokio::test]
