@@ -107,7 +107,7 @@ export NEXUS_API_TOKEN="$(openssl rand -hex 32)"
 ./target/release/nexus serve --db nexus.db --bind 127.0.0.1:8080 --policy config/policy.example.json
 ```
 
-The server refuses to start without a bearer token of at least 32 bytes. Keep the token out of source control and process logs. The default bind is loopback; expose it only behind a TLS-terminating reverse proxy and network access controls.
+The server requires tenant-bound bearer tokens via `NEXUS_TENANT_TOKENS`, a JSON object mapping tenant IDs to distinct secrets of at least 32 bytes. Each credential can ingest and report only for its bound tenant. Keep secrets out of source control and process logs. The default bind is loopback; expose it only behind a TLS-terminating reverse proxy and network access controls.
 
 | Method | Endpoint | Authentication | Purpose |
 |---|---|---|---|
