@@ -11,6 +11,27 @@ NEXUS turns operational activity into governed, explainable, auditable evidence.
   <img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="Apache 2.0">
 </p>
 
+## System demonstrations
+
+Three rendered, looping traces show the system's core execution paths:
+
+<p align="center">
+  <strong>01 · Event fabric</strong><br>
+  <img src="assets/demos/event-fabric.gif" alt="Animated NEXUS event moving through ingest, validation, policy, risk, and evidence stages" width="100%">
+</p>
+
+<p align="center">
+  <strong>02 · Policy and risk control</strong><br>
+  <img src="assets/demos/policy-risk.gif" alt="Animated NEXUS policy decision with explainable risk signals and reason codes" width="100%">
+</p>
+
+<p align="center">
+  <strong>03 · Evidence integrity</strong><br>
+  <img src="assets/demos/evidence-ledger.gif" alt="Animated NEXUS hash-linked evidence chain verification" width="100%">
+</p>
+
+Regenerate the assets locally with `python -m pip install Pillow==11.3.0 && python tools/render_demos.py`. The repository workflow renders and commits the same three assets on changes to the renderer.
+
 ## What it does
 
 | Capability | Runtime behavior |
