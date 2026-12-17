@@ -1,4 +1,5 @@
 use crate::{Event, Policy, Store};
+use anyhow::Context;
 use axum::{
     body::Body,
     extract::{Extension, Query, State},
@@ -107,7 +108,7 @@ fn router(state: ApiState) -> Router {
 
 async fn authenticate(
     State(state): State<ApiState>,
-    request: Request<Body>,
+    mut request: Request<Body>,
     next: Next,
 ) -> Response {
     let supplied = request.headers().get(AUTHORIZATION).and_then(|v| v.to_str().ok())
