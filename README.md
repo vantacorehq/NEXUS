@@ -152,7 +152,7 @@ cargo test --all-targets
 cargo clippy --all-targets --all-features -- -D warnings
 ```
 
-CI checks formatting, tests, Clippy, and a release build.
+CI checks formatting, tests, Clippy, a release build, and the ingestion benchmark. Evidence verification is streamed row-by-row to keep memory usage bounded.
 
 ## Roadmap
 
@@ -162,7 +162,7 @@ CI checks formatting, tests, Clippy, and a release build.
 - [x] Transactional local event store
 - [x] Hash-linked evidence and verification
 - [x] Cost and operational aggregates
-- [ ] Authenticated multi-tenant ingestion API
+- [x] Authenticated bounded ingestion API (single process-wide token; not tenant-isolated)
 - [ ] External chain-head anchoring and signing
 - [ ] Streaming adapters and back-pressure controls
 - [ ] Identity graph and cross-domain correlation
