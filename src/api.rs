@@ -1,7 +1,7 @@
 use crate::{Event, Policy, Store};
 use axum::{
     body::Body,
-    extract::{Query, State},
+    extract::{Extension, Query, State},
     http::{header::AUTHORIZATION, Request, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -11,7 +11,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{env, sync::{Arc, Mutex}};
+use std::{collections::HashMap, env, sync::{Arc, Mutex}};
 use subtle::ConstantTimeEq;
 use tokio::net::TcpListener;
 
@@ -21,8 +21,11 @@ const MAX_API_BATCH: usize = 1_000;
 struct ApiState {
     store: Arc<Mutex<Store>>,
     policy: Arc<Policy>,
-    token: Arc<String>,
+    tenant_tokens: Arc<HashMap<String, String>>,
 }
+
+#[derive(Clone)]
+struct AuthenticatedTenant(String);
 
 #[derive(Debug, Serialize)]
 struct IngestedEvent {
@@ -64,13 +67,21 @@ struct ReportQuery {
 }
 
 pub async fn serve(db: &str, bind: &str, policy: Policy) -> anyhow::Result<()> {
-    let token = env::var("NEXUS_API_TOKEN")
-        .map_err(|_| anyhow::anyhow!("NEXUS_API_TOKEN is required; provide a high-entropy bearer token"))?;
-    anyhow::ensure!(token.len() >= 32, "NEXUS_API_TOKEN must contain at least 32 bytes");
+    let raw_tokens = env::var("NEXUS_TENANT_TOKENS")
+        .map_err(|_| anyhow::anyhow!("NEXUS_TENANT_TOKENS is required; provide a JSON object mapping tenant IDs to high-entropy bearer tokens"))?;
+    let tenant_tokens: HashMap<String, String> = serde_json::from_str(&raw_tokens)
+        .context("NEXUS_TENANT_TOKENS must be a JSON object of tenant IDs to bearer tokens")?;
+    anyhow::ensure!(!tenant_tokens.is_empty(), "at least one tenant token must be configured");
+    let mut unique_tokens = std::collections::HashSet::new();
+    for (tenant, token) in &tenant_tokens {
+        anyhow::ensure!(!tenant.trim().is_empty(), "tenant token map contains an empty tenant ID");
+        anyhow::ensure!(token.len() >= 32, "bearer token for tenant {tenant} must contain at least 32 bytes");
+        anyhow::ensure!(unique_tokens.insert(token), "each tenant must have a distinct bearer token");
+    }
     let state = ApiState {
         store: Arc::new(Mutex::new(Store::open(db)?)),
         policy: Arc::new(policy),
-        token: Arc::new(token),
+        tenant_tokens: Arc::new(tenant_tokens),
     };
     let app = router(state);
     let listener = TcpListener::bind(bind).await?;
@@ -101,13 +112,17 @@ async fn authenticate(
 ) -> Response {
     let supplied = request.headers().get(AUTHORIZATION).and_then(|v| v.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
-    let valid = supplied.map(|candidate| {
-        candidate.len() == state.token.len()
-            && bool::from(candidate.as_bytes().ct_eq(state.token.as_bytes()))
-    }).unwrap_or(false);
-    if !valid {
+    let authenticated_tenant = supplied.and_then(|candidate| {
+        state.tenant_tokens.iter().find_map(|(tenant, expected)| {
+            let matches = candidate.len() == expected.len()
+                && bool::from(candidate.as_bytes().ct_eq(expected.as_bytes()));
+            matches.then(|| tenant.clone())
+        })
+    });
+    let Some(tenant) = authenticated_tenant else {
         return (StatusCode::UNAUTHORIZED, "missing or invalid bearer token").into_response();
-    }
+    };
+    request.extensions_mut().insert(AuthenticatedTenant(tenant));
     next.run(request).await
 }
 
@@ -117,6 +132,7 @@ async fn health() -> Json<Value> {
 
 async fn ingest(
     State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
     Json(value): Json<Value>,
 ) -> Result<Json<IngestResponse>, (StatusCode, String)> {
     let events: Vec<Event> = if value.is_array() {
@@ -131,6 +147,9 @@ async fn ingest(
         return Err((StatusCode::PAYLOAD_TOO_LARGE, format!("batch exceeds {MAX_API_BATCH} events")));
     }
     for event in &events {
+        if event.tenant_id != authenticated.0 {
+            return Err((StatusCode::FORBIDDEN, "event tenant_id does not match authenticated tenant".into()));
+        }
         event.validate().map_err(|e| (StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
     }
     let batch = events.iter().map(|event| (event.clone(), state.policy.evaluate(event))).collect::<Vec<_>>();
@@ -160,19 +179,20 @@ async fn ingest(
 
 async fn report(
     State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
     Query(query): Query<ReportQuery>,
 ) -> Result<Json<ReportResponse>, (StatusCode, String)> {
+    if query.tenant.as_deref().is_some_and(|tenant| tenant != authenticated.0) {
+        return Err((StatusCode::FORBIDDEN, "requested tenant does not match authenticated tenant".into()));
+    }
     let store = state.store.lock().map_err(|_| {
         (StatusCode::INTERNAL_SERVER_ERROR, "database lock is unavailable".into())
     })?;
     let (event_count, attributed_cost_usd, policy_denials, high_risk_events) =
-        match query.tenant.as_deref() {
-            Some(tenant) => store.totals_for_tenant(tenant),
-            None => store.totals(),
-        }.map_err(internal_error)?;
+        store.totals_for_tenant(&authenticated.0).map_err(internal_error)?;
     let evidence_records_total = store.evidence_count().map_err(internal_error)? as usize;
     Ok(Json(ReportResponse {
-        tenant_id: query.tenant,
+        tenant_id: Some(authenticated.0),
         event_count,
         attributed_cost_usd,
         policy_denials,
@@ -217,7 +237,7 @@ mod tests {
         let state = ApiState {
             store: store.clone(),
             policy: Arc::new(Policy::default()),
-            token: Arc::new("t".repeat(40)),
+            tenant_tokens: Arc::new(HashMap::from([("tenant-a".to_string(), "t".repeat(40))])),
         };
         (router(state), store)
     }
