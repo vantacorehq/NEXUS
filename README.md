@@ -103,7 +103,8 @@ Every decision includes its policy version, allow/deny outcome, risk score, and 
 Start the local API with a policy file:
 
 ```bash
-export NEXUS_API_TOKEN="$(openssl rand -hex 32)"
+export ACME_NEXUS_TOKEN="$(openssl rand -hex 32)"
+export NEXUS_TENANT_TOKENS="$(printf '{"acme":"%s"}' "$ACME_NEXUS_TOKEN")"
 ./target/release/nexus serve --db nexus.db --bind 127.0.0.1:8080 --policy config/policy.example.json
 ```
 
@@ -120,7 +121,7 @@ Example:
 
 ```bash
 curl -sS http://127.0.0.1:8080/v1/events \\
-  -H "Authorization: Bearer $NEXUS_API_TOKEN" \\
+  -H "Authorization: Bearer $ACME_NEXUS_TOKEN" \\
   -H "Content-Type: application/json" \\
   --data @examples/events.json
 ```
