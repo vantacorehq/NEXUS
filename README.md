@@ -113,6 +113,7 @@ The server requires tenant-bound bearer tokens via `NEXUS_TENANT_TOKENS`, a JSON
 | Method | Endpoint | Authentication | Purpose |
 |---|---|---|---|
 | GET | `/healthz` | No | Liveness check |
+| GET | `/v1/events` | Bearer token | List tenant-scoped events (up to 100 per page) |
 | POST | `/v1/events` | Bearer token | Ingest one event or an atomic batch (maximum 1,000) |
 | GET | `/v1/report` | Bearer token | Cost, denial, and risk aggregates; optional `?tenant=...` |
 | GET | `/v1/evidence/verify` | Bearer token | Verify the complete evidence chain |
