@@ -6,11 +6,13 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
+    extract::DefaultBodyLimit,
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{env, sync::{Arc, Mutex}};
+use subtle::ConstantTimeEq;
 use tokio::net::TcpListener;
 
 const MAX_API_BATCH: usize = 1_000;
@@ -88,6 +90,7 @@ fn router(state: ApiState) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .nest("/v1", protected)
+        .layer(DefaultBodyLimit::max(16 * 1024 * 1024))
         .with_state(state)
 }
 
@@ -96,9 +99,13 @@ async fn authenticate(
     request: Request<Body>,
     next: Next,
 ) -> Response {
-    let expected = format!("Bearer {}", state.token.as_str());
-    let supplied = request.headers().get(AUTHORIZATION).and_then(|v| v.to_str().ok());
-    if supplied != Some(expected.as_str()) {
+    let supplied = request.headers().get(AUTHORIZATION).and_then(|v| v.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    let valid = supplied.map(|candidate| {
+        candidate.len() == state.token.len()
+            && bool::from(candidate.as_bytes().ct_eq(state.token.as_bytes()))
+    }).unwrap_or(false);
+    if !valid {
         return (StatusCode::UNAUTHORIZED, "missing or invalid bearer token").into_response();
     }
     next.run(request).await
@@ -163,7 +170,7 @@ async fn report(
             Some(tenant) => store.totals_for_tenant(tenant),
             None => store.totals(),
         }.map_err(internal_error)?;
-    let evidence_records_total = store.evidence().map_err(internal_error)?.len();
+    let evidence_records_total = store.evidence_count().map_err(internal_error)? as usize;
     Ok(Json(ReportResponse {
         tenant_id: query.tenant,
         event_count,
@@ -180,14 +187,13 @@ async fn verify(
     let store = state.store.lock().map_err(|_| {
         (StatusCode::INTERNAL_SERVER_ERROR, "database lock is unavailable".into())
     })?;
-    let records = store.evidence().map_err(internal_error)?;
-    ledger::verify(&records).map_err(|e| {
+    let (records_verified, chain_head) = store.verify_evidence_chain().map_err(|e| {
         (StatusCode::CONFLICT, format!("evidence integrity verification failed: {e}"))
     })?;
     Ok(Json(VerifyResponse {
         valid: true,
-        records_verified: records.len(),
-        chain_head: records.last().map(|record| record.hash.clone()),
+        records_verified: records_verified as usize,
+        chain_head,
     }))
 }
 
