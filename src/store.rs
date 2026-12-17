@@ -68,6 +68,37 @@ impl Store {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))?)
     }
 
+    pub fn evidence_count(&self) -> anyhow::Result<i64> {
+        Ok(self.conn.query_row("SELECT COUNT(*) FROM evidence", [], |row| row.get(0))?)
+    }
+
+    /// Verify the chain one row at a time, keeping memory usage constant.
+    pub fn verify_evidence_chain(&self) -> anyhow::Result<(i64, Option<String>)> {
+        let mut statement = self.conn.prepare(
+            "SELECT sequence,event_id,previous_hash,payload_json,hash FROM evidence ORDER BY sequence"
+        )?;
+        let mut rows = statement.query([])?;
+        let mut expected_sequence = 1_i64;
+        let mut previous_hash = "GENESIS".to_string();
+        while let Some(row) = rows.next()? {
+            let sequence: i64 = row.get(0)?;
+            let event_id: String = row.get(1)?;
+            let recorded_previous: String = row.get(2)?;
+            let payload_json: String = row.get(3)?;
+            let recorded_hash: String = row.get(4)?;
+            anyhow::ensure!(sequence == expected_sequence,
+                "sequence gap: expected {expected_sequence}, found {sequence}");
+            anyhow::ensure!(recorded_previous == previous_hash,
+                "previous hash mismatch at sequence {sequence}");
+            let payload: serde_json::Value = serde_json::from_str(&payload_json)?;
+            let calculated = ledger::calculate_hash(sequence, &event_id, &recorded_previous, &payload)?;
+            anyhow::ensure!(recorded_hash == calculated, "hash mismatch at sequence {sequence}");
+            previous_hash = recorded_hash;
+            expected_sequence += 1;
+        }
+        Ok((expected_sequence - 1, if expected_sequence == 1 { None } else { Some(previous_hash) }))
+    }
+
     pub fn totals(&self) -> anyhow::Result<(i64, f64, i64, i64)> {
         totals_query(&self.conn, None)
     }
