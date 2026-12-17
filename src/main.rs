@@ -72,9 +72,9 @@ async fn main() -> Result<()> {
         }
         Command::Verify { db } => {
             let store = Store::open(&db)?;
-            let records = store.evidence()?;
-            ledger::verify(&records)?;
-            println!("Evidence chain valid: {} records verified.", records.len());
+            let (records, head) = store.verify_evidence_chain()?;
+            println!("Evidence chain valid: {records} records verified.");
+            if let Some(hash) = head { println!("Chain head: {hash}"); }
         }
         Command::Report { db, tenant } => {
             let store = Store::open(&db)?;
