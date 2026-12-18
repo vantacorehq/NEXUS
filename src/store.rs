@@ -276,7 +276,7 @@ fn verify_database_file(path: &Path) -> anyhow::Result<(i64, Option<String>)> {
 
 fn verify_connection(connection: &Connection) -> anyhow::Result<(i64, Option<String>)> {
     let mut statement = connection.prepare(
-        "SELECT sequence,event_id,previous_hash,payload_json,hash FROM evidence ORDER BY sequence"
+        "SELECT sequence,tenant_id,event_id,previous_hash,payload_json,hash FROM evidence ORDER BY sequence"
     )?;
     let mut rows = statement.query([])?;
     let mut expected_sequence = 1_i64;
@@ -317,7 +317,10 @@ fn insert_one(tx: &Transaction<'_>, event: &Event, decision: &Decision) -> anyho
         "SELECT hash FROM evidence ORDER BY sequence DESC LIMIT 1", [], |row| row.get(0)
     ).optional()?;
     let previous_hash = previous.unwrap_or_else(|| "GENESIS".to_string());
-    let sequence: i64 = tx.query_row("SELECT COALESCE(MAX(sequence),0)+1 FROM evidence", [], |row| row.get(0))?;
+    let sequence: i64 = tx.query_row(
+        "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='evidence'),0)+1",
+        [], |row| row.get(0)
+    )?;
     let evidence_payload = serde_json::json!({"event":event,"decision":decision});
     let hash = ledger::calculate_hash(sequence, &event.event_id, &previous_hash, &evidence_payload)?;
     tx.execute(
@@ -603,6 +606,21 @@ mod tests {
         drop(tamper);
         assert!(Store::restore_from(&backup, &destination).is_err());
         assert!(!destination.exists());
+    }
+
+    #[test]
+    fn deleting_the_chain_tail_cannot_be_hidden_by_the_next_ingest() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        for id in ["first", "second"] {
+            let event = sample(id, "tenant-a");
+            store.ingest(&event, &policy.evaluate(&event)).unwrap();
+        }
+        store.conn.execute("DELETE FROM evidence WHERE sequence=2", []).unwrap();
+        let next = sample("third", "tenant-a");
+        store.ingest(&next, &policy.evaluate(&next)).unwrap();
+        let error = store.verify_evidence_chain().unwrap_err();
+        assert!(error.to_string().contains("sequence gap"));
     }
 
     #[test]
