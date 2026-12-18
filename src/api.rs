@@ -198,7 +198,8 @@ async fn authenticate(
     };
     if let Err(retry_after) = state.rate_limiter.check(&tenant) {
         let mut response = (StatusCode::TOO_MANY_REQUESTS, "tenant request rate limit exceeded").into_response();
-        if let Ok(value) = HeaderValue::from_str(&retry_after.to_string()) {
+        let retry_header = retry_after.to_string();
+        if let Ok(value) = HeaderValue::from_bytes(retry_header.as_bytes()) {
             response.headers_mut().insert("retry-after", value);
         }
         return response;

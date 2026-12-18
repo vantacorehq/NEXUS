@@ -15,6 +15,7 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 - Parameterized SQL statements.
 - SQLite transactions keep event and evidence writes atomic.
 - Composite tenant/event identifiers prevent duplicate ingestion within a tenant without allowing one tenant to reserve another tenant's source IDs.
+- A process-local sliding-window limiter bounds authenticated requests per tenant and returns `429` with `Retry-After`.
 - Hash-linked evidence detects modification, deletion, insertion, and reordering within the retained chain.
 - Policy decisions are persisted alongside the event they evaluate.
 
