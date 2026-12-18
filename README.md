@@ -72,6 +72,7 @@ The animations below are deterministic demonstrations of the actual processing c
 | Decision core | Versioned policy, explainable risk score, stable reason codes |
 | Evidence core | SQLite WAL, transactional event + decision write, SHA-256 linked records |
 | Verification | Sequence continuity, previous-hash validation, payload hash recomputation |
+| Recovery | Online SQLite snapshot, integrity verification, safe restore to a new path |
 | Control plane | CLI and authenticated HTTP API |
 | Reporting | Tenant-scoped event pages, cost totals, denials, high-risk counts |
 
@@ -125,6 +126,8 @@ Initialize, ingest, verify, and report:
   --policy config/policy.example.json
 
 ./target/release/nexus verify --db nexus.db
+./target/release/nexus backup --db nexus.db --to backups/nexus.db
+./target/release/nexus restore --from backups/nexus.db --to recovered/nexus.db
 ./target/release/nexus report --db nexus.db
 ./target/release/nexus report --db nexus.db --tenant acme
 ~~~
@@ -205,7 +208,9 @@ NEXUS_BENCH_EVENTS=100000 cargo bench --bench ingestion
 
 The benchmark measures transactional batch ingestion and then checks every resulting evidence record with the streaming verifier. Results depend on CPU, filesystem, storage, and build configuration; compare controlled runs on equivalent hardware.
 
-## Verification
+## Backup and recovery
+
+NEXUS creates consistent SQLite snapshots using `VACUUM INTO`, verifies the database pages and evidence chain, and refuses to overwrite existing files. Restore uses a temporary copy, re-verifies it, then atomically publishes a new database path. See [Operations](docs/OPERATIONS.md) for recovery guidance.
 
 ~~~bash
 cargo fmt --all -- --check
@@ -233,6 +238,7 @@ CI checks Rust formatting, tests, strict Clippy, release compilation, the ingest
 - [x] SQLite WAL persistence and schema version check
 - [x] SHA-256 hash-linked evidence ledger
 - [x] Streaming integrity verification
+- [x] Verified online backup and non-destructive restore
 - [x] CLI, authenticated HTTP API, browser Control Room, operational docs, and reproducible animated demos
 
 </details>
