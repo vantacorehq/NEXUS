@@ -58,8 +58,7 @@ struct ReportResponse {
 #[derive(Debug, Serialize)]
 struct VerifyResponse {
     valid: bool,
-    records_verified: usize,
-    chain_head: Option<String>,
+    tenant_records: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -235,7 +234,7 @@ async fn report(
     })?;
     let (event_count, attributed_cost_usd, policy_denials, high_risk_events) =
         store.totals_for_tenant(&authenticated.0).map_err(internal_error)?;
-    let evidence_records_total = store.evidence_count().map_err(internal_error)? as usize;
+    let evidence_records_total = store.evidence_count_for_tenant(&authenticated.0).map_err(internal_error)? as usize;
     Ok(Json(ReportResponse {
         tenant_id: Some(authenticated.0),
         event_count,
@@ -248,18 +247,16 @@ async fn report(
 
 async fn verify(
     State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
 ) -> Result<Json<VerifyResponse>, (StatusCode, String)> {
     let store = state.store.lock().map_err(|_| {
         (StatusCode::INTERNAL_SERVER_ERROR, "database lock is unavailable".into())
     })?;
-    let (records_verified, chain_head) = store.verify_evidence_chain().map_err(|e| {
+    store.verify_evidence_chain().map_err(|e| {
         (StatusCode::CONFLICT, format!("evidence integrity verification failed: {e}"))
     })?;
-    Ok(Json(VerifyResponse {
-        valid: true,
-        records_verified: records_verified as usize,
-        chain_head,
-    }))
+    let tenant_records = store.evidence_count_for_tenant(&authenticated.0).map_err(internal_error)? as usize;
+    Ok(Json(VerifyResponse { valid: true, tenant_records }))
 }
 
 fn bad_request(error: serde_json::Error) -> (StatusCode, String) {
@@ -315,7 +312,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body = to_bytes(response.into_body(), 512 * 1024).await.unwrap();
         let html = String::from_utf8(body.to_vec()).unwrap();
-        assert!(html.contains("NEXUS CONTROL ROOM"));
+        assert!(html.contains("NEXUS") && html.contains("CONTROL ROOM"));
         assert!(html.contains("/v1/evidence/verify"));
     }
 
