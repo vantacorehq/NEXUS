@@ -80,6 +80,7 @@ impl Store {
         let result = (|| -> anyhow::Result<(i64, Option<String>)> {
             self.conn.execute("VACUUM INTO ?1", [temporary_text])
                 .with_context(|| format!("creating SQLite snapshot for {}", destination.display()))?;
+            restrict_database_file_permissions(&temporary)?;
             let verification = verify_database_file(&temporary)
                 .context("new backup failed SQLite integrity or evidence verification")?;
             // A same-directory hard link publishes the verified file atomically and
@@ -119,15 +120,14 @@ impl Store {
             output.flush()?;
             output.sync_all()?;
             drop(output);
+            restrict_database_file_permissions(&temporary)?;
             let verification = verify_database_file(&temporary)
                 .context("copied restore image failed verification")?;
             fs::hard_link(&temporary, &canonical_destination)
                 .with_context(|| format!("publishing restored database without overwriting {}", canonical_destination.display()))?;
             Ok(verification)
         })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
+        let _ = fs::remove_file(&temporary);
         result
     }
 
@@ -198,6 +198,20 @@ impl Store {
         anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
         totals_query(&self.conn, Some(tenant_id))
     }
+}
+
+#[cfg(unix)]
+fn restrict_database_file_permissions(path: &Path) -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut permissions = fs::metadata(path)?.permissions();
+    permissions.set_mode(0o600);
+    fs::set_permissions(path, permissions)?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn restrict_database_file_permissions(_path: &Path) -> anyhow::Result<()> {
+    Ok(())
 }
 
 fn ensure_destination_available(destination: &Path) -> anyhow::Result<()> {
@@ -462,6 +476,27 @@ mod tests {
         fs::write(&existing, b"untouched").unwrap();
         assert!(Store::restore_from(&backup, &existing).is_err());
         assert_eq!(fs::read(existing).unwrap(), b"untouched");
+    }
+
+    #[test]
+    fn restore_rejects_a_tampered_snapshot_without_publishing_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.db");
+        let backup = directory.path().join("backup.db");
+        let destination = directory.path().join("rejected.db");
+        {
+            let mut store = Store::open(source.to_str().unwrap()).unwrap();
+            let event = sample("tamper-backup-event", "tenant-a");
+            store.ingest(&event, &Policy::default().evaluate(&event)).unwrap();
+            store.backup_to(&backup).unwrap();
+        }
+        let tamper = Connection::open(&backup).unwrap();
+        tamper.execute(
+            "UPDATE evidence SET payload_json='{}' WHERE sequence=1", []
+        ).unwrap();
+        drop(tamper);
+        assert!(Store::restore_from(&backup, &destination).is_err());
+        assert!(!destination.exists());
     }
 
     #[test]
