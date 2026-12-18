@@ -77,9 +77,11 @@ impl Store {
         ensure_destination_available(&temporary)?;
         let temporary_text = temporary.to_str()
             .ok_or_else(|| anyhow::anyhow!("temporary backup path must be valid UTF-8"))?;
+        let mut temporary_created = false;
         let result = (|| -> anyhow::Result<(i64, Option<String>)> {
             self.conn.execute("VACUUM INTO ?1", [temporary_text])
                 .with_context(|| format!("creating SQLite snapshot for {}", destination.display()))?;
+            temporary_created = true;
             restrict_database_file_permissions(&temporary)?;
             let verification = verify_database_file(&temporary)
                 .context("new backup failed SQLite integrity or evidence verification")?;
@@ -89,7 +91,9 @@ impl Store {
                 .with_context(|| format!("publishing backup without overwriting {}", destination.display()))?;
             Ok(verification)
         })();
-        let _ = fs::remove_file(&temporary);
+        if temporary_created {
+            let _ = fs::remove_file(&temporary);
+        }
         result
     }
 
@@ -112,10 +116,12 @@ impl Store {
         let temporary = canonical_parent.join(format!(
             ".{}.restore-{}.tmp", destination_name.to_string_lossy(), std::process::id()
         ));
+        let mut temporary_created = false;
         let result = (|| -> anyhow::Result<(i64, Option<String>)> {
             let mut input = fs::File::open(&source_path)?;
             let mut output = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)
                 .with_context(|| format!("creating temporary restore file {}", temporary.display()))?;
+            temporary_created = true;
             std::io::copy(&mut input, &mut output)?;
             output.flush()?;
             output.sync_all()?;
@@ -127,7 +133,9 @@ impl Store {
                 .with_context(|| format!("publishing restored database without overwriting {}", canonical_destination.display()))?;
             Ok(verification)
         })();
-        let _ = fs::remove_file(&temporary);
+        if temporary_created {
+            let _ = fs::remove_file(&temporary);
+        }
         result
     }
 
