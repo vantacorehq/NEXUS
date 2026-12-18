@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" fill="none">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="520"><stop stop-color="#0B1220"/><stop offset="1" stop-color="#11172A"/></linearGradient>
+ <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#37CFE3"/><stop offset="1" stop-color="#8D83FF"/></linearGradient>
+ <filter id="g"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1200" height="520" rx="24" fill="url(#bg)"/>
+<g opacity=".16" stroke="#8DA2C4"><path d="M0 80H1200M0 160H1200M0 240H1200M0 320H1200M0 400H1200M0 480H1200"/><path d="M80 0V520M160 0V520M240 0V520M320 0V520M400 0V520M480 0V520M560 0V520M640 0V520M720 0V520M800 0V520M880 0V520M960 0V520M1040 0V520M1120 0V520"/></g>
+<g font-family="Inter,Arial,sans-serif">
+ <text x="52" y="52" fill="#8DE8E1" font-size="13" font-weight="700" letter-spacing="3">NEXUS / REFERENCE ARCHITECTURE</text>
+ <text x="52" y="84" fill="#F2F6FF" font-size="24" font-weight="800">A single event contract. Three enforceable boundaries.</text>
+ <g stroke="#4D6789" stroke-width="2" stroke-linecap="round"><path d="M220 248H286"/><path d="M510 248H574"/><path d="M820 248H884"/></g>
+ <g fill="#47D8E3" filter="url(#g)"><circle cx="253" cy="248" r="4"/><circle cx="542" cy="248" r="4"/><circle cx="852" cy="248" r="4"/></g>
+ <rect x="52" y="160" width="168" height="176" rx="16" fill="#111F31" stroke="#31566C"/>
+ <text x="76" y="195" fill="#6F9CB4" font-size="11" font-weight="700" letter-spacing="2">01 / INGEST</text>
+ <text x="76" y="231" fill="#E9F4FF" font-size="20" font-weight="700">Event</text><text x="76" y="256" fill="#E9F4FF" font-size="20" font-weight="700">boundary</text>
+ <text x="76" y="293" fill="#8CA3BE" font-size="12">Schema · tenant</text><text x="76" y="313" fill="#8CA3BE" font-size="12">limits · atomic batch</text>
+ <rect x="286" y="140" width="224" height="216" rx="16" fill="#171A35" stroke="#6655A8"/>
+ <text x="312" y="178" fill="#A99AFF" font-size="11" font-weight="700" letter-spacing="2">02 / CONTROL</text>
+ <text x="312" y="216" fill="#F2EEFF" font-size="21" font-weight="700">Decision engine</text>
+ <rect x="312" y="239" width="172" height="32" rx="8" fill="#242348"/><text x="326" y="260" fill="#D5CCFF" font-size="13">Versioned policy</text>
+ <rect x="312" y="280" width="172" height="32" rx="8" fill="#242348"/><text x="326" y="301" fill="#D5CCFF" font-size="13">Explainable risk</text>
+ <rect x="574" y="160" width="246" height="176" rx="16" fill="#102B2B" stroke="#3B8C7D"/>
+ <text x="600" y="195" fill="#75DCC0" font-size="11" font-weight="700" letter-spacing="2">03 / PERSIST</text>
+ <text x="600" y="231" fill="#E8FFF7" font-size="20" font-weight="700">Evidence store</text>
+ <text x="600" y="267" fill="#A0C8C0" font-size="12">SQLite WAL transaction</text>
+ <text x="600" y="290" fill="#A0C8C0" font-size="12">Event + decision + hash</text>
+ <text x="600" y="313" fill="#A0C8C0" font-size="12">One ordered chain</text>
+ <rect x="884" y="140" width="264" height="216" rx="16" fill="#151F31" stroke="#4E6A89"/>
+ <text x="910" y="178" fill="#8CAAC7" font-size="11" font-weight="700" letter-spacing="2">04 / VERIFY</text>
+ <text x="910" y="216" fill="#F0F6FF" font-size="21" font-weight="700">Evidence interface</text>
+ <rect x="910" y="239" width="210" height="32" rx="8" fill="#1A3142"/><text x="924" y="260" fill="#BDECF1" font-size="13">Streaming verification</text>
+ <rect x="910" y="280" width="210" height="32" rx="8" fill="#1A3142"/><text x="924" y="301" fill="#BDECF1" font-size="13">Tenant-scoped reports</text>
+ <path d="M52 405H1148" stroke="#32445E"/>
+ <text x="52" y="444" fill="#7E94B1" font-size="12" font-weight="700" letter-spacing="2">TRUST MODEL</text>
+ <text x="52" y="474" fill="#B8C7DC" font-size="14">Malformed input is rejected. Policy denials are recorded. Evidence is verifiable, not immutable.</text>
+ <text x="1148" y="474" fill="#8DE8E1" font-size="12" text-anchor="end">LOCAL RUNTIME / CURRENT IMPLEMENTATION</text>
+</g>
+</svg>
