@@ -261,7 +261,7 @@ python tools/render_demos.py
 python tools/validate_readme_assets.py
 ~~~
 
-CI checks Rust formatting, tests, strict Clippy, release compilation, the ingestion benchmark, and README visual assets.
+CI checks Rust formatting, tests, strict Clippy, release compilation, the ingestion benchmark, README visual assets, container image compilation, and a live Compose/API smoke test using a mounted tenant secret.
 
 ## Scope: shipped vs. next
 
