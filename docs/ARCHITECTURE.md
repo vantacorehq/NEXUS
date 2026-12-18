@@ -36,6 +36,10 @@ Denied events are retained as evidence. A control system must preserve attempted
 
 Each record commits to its sequence number, event identifier, previous record hash, and serialized event/decision payload. Verification recomputes every hash and checks sequence continuity. This is tamper-evident, not a digital signature or external timestamp authority. An attacker able to rewrite the entire database can rebuild the chain; production deployments should anchor chain heads independently.
 
+## Risk interpretation
+
+The baseline scorer is deterministic and explainable. Missing or explicitly false provenance is treated as an unverified signal; absent actor attribution, failed/denied event types, high cost, and missing source metadata contribute additional points. Policy denial remains a separate decision from the numeric score.
+
 ## Integration boundaries
 
 Adapters for agent runtimes, commerce systems, social platforms, and data pipelines should translate source-specific records into the shared envelope. Identity resolution, graph correlation, distributed ingestion, and external anchoring are separate capabilities and are not claimed by the current local runtime.
