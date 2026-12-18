@@ -52,7 +52,7 @@ def frame_base(title: str, subtitle: str) -> tuple[Image.Image, ImageDraw.ImageD
         draw.line((x, 0, x, H), fill=GRID, width=1)
     for y in range(0, H, 32):
         draw.line((0, y, W, y), fill=GRID, width=1)
-    draw.text((48, 30), "NEXUS  /  LIVE SYSTEM TRACE", font=font(16, True), fill=CYAN)
+    draw.text((48, 30), "NEXUS  /  SYSTEM TRACE DEMO", font=font(16, True), fill=CYAN)
     draw.text((48, 70), title, font=font(34, True), fill=WHITE)
     draw.text((50, 120), subtitle, font=font(17), fill=MUTED)
     rounded(draw, (804, 32, 916, 64), (34, 31, 17), (126, 94, 40), 16)
