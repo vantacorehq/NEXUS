@@ -27,8 +27,9 @@ The API accepts bounded batches and uses the same transactional store as the CLI
 - Deterministic policy evaluation with versioned policy metadata.
 - Explainable risk scoring.
 - Transactional event and decision persistence in SQLite WAL mode.
-- SHA-256 hash-linked evidence sequence.
-- CLI for initialization, ingestion, verification, and aggregate reporting.
+- SHA-256 hash-linked evidence sequence with streaming verification.
+- Verified online SQLite snapshots and non-destructive restore.
+- CLI for initialization, ingestion, verification, backup, restore, and aggregate reporting.
 
 Denied events are retained as evidence. A control system must preserve attempted actions and their decisions, not erase rejected activity.
 
