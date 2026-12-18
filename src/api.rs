@@ -307,6 +307,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dashboard_is_served_without_authentication() {
+        let (app, _) = test_router();
+        let response = app.oneshot(
+            Request::builder().uri("/").body(Body::empty()).unwrap()
+        ).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 512 * 1024).await.unwrap();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        assert!(html.contains("NEXUS CONTROL ROOM"));
+        assert!(html.contains("/v1/evidence/verify"));
+    }
+
+    #[tokio::test]
     async fn health_endpoint_is_public() {
         let (app, _) = test_router();
         let response = app.oneshot(
