@@ -11,6 +11,7 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 
 ## Controls implemented
 - Required-field and numeric validation before persistence.
+- Missing provenance is treated as unverified by the baseline risk scorer; policies can require verified provenance for allow decisions.
 - Parameterized SQL statements.
 - SQLite transactions keep event and evidence writes atomic.
 - Unique event identifiers prevent duplicate ingestion.
