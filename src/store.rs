@@ -217,6 +217,16 @@ impl Store {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+    /// Return the evidence hash at an exact sequence for signed checkpoint comparison.
+    pub fn evidence_hash_at_sequence(&self, sequence: i64) -> anyhow::Result<Option<String>> {
+        anyhow::ensure!(sequence > 0, "evidence sequence must be positive");
+        Ok(self.conn.query_row(
+            "SELECT hash FROM evidence WHERE sequence=?1",
+            [sequence],
+            |row| row.get(0)
+        ).optional()?)
+    }
+
     pub fn evidence_count(&self) -> anyhow::Result<i64> {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM evidence", [], |row| row.get(0))?)
     }

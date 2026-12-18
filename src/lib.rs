@@ -1,4 +1,5 @@
 pub mod api;
+pub mod checkpoint;
 pub mod ledger;
 pub mod model;
 pub mod policy;

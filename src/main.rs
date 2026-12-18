@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use nexus::{api, Event, Policy, Store};
+use nexus::{api, checkpoint::SignedCheckpoint, Event, Policy, Store};
 use std::{fs, path::PathBuf};
 
 #[derive(Parser)]
@@ -23,6 +23,10 @@ enum Command {
     Backup { #[arg(long, default_value = "nexus.db")] db: String, #[arg(long)] to: PathBuf },
     /// Restore a verified snapshot into a new database path without overwriting files.
     Restore { #[arg(long)] from: PathBuf, #[arg(long)] to: PathBuf },
+    /// Create an Ed25519-signed checkpoint of the verified evidence chain.
+    Checkpoint { #[arg(long, default_value = "nexus.db")] db: String, #[arg(long)] to: PathBuf },
+    /// Verify a signed checkpoint against an independently trusted public key.
+    VerifyCheckpoint { #[arg(long, default_value = "nexus.db")] db: String, #[arg(long)] file: PathBuf, #[arg(long)] public_key: String },
     /// Print operational, risk, and cost aggregates.
     Report {
         #[arg(long, default_value = "nexus.db")] db: String,
@@ -92,6 +96,27 @@ async fn main() -> Result<()> {
             println!("Verified database restored: {}", to.display());
             println!("Evidence records verified: {records}");
             if let Some(hash) = head { println!("Restored chain head: {hash}"); }
+        }
+        Command::Checkpoint { db, to } => {
+            let private_key = std::env::var("NEXUS_CHECKPOINT_PRIVATE_KEY")
+                .context("NEXUS_CHECKPOINT_PRIVATE_KEY is required to sign a checkpoint")?;
+            let store = Store::open(&db)?;
+            let checkpoint = SignedCheckpoint::create(&store, &private_key)?;
+            checkpoint.write_new(&to)?;
+            println!("Signed checkpoint written: {}", to.display());
+            println!("Sequence: {}", checkpoint.sequence);
+            println!("Key ID: {}", checkpoint.key_id);
+            println!("Trusted public key: {}", checkpoint.public_key);
+            println!("Copy the checkpoint and public key to independent storage.");
+        }
+        Command::VerifyCheckpoint { db, file, public_key } => {
+            let raw = fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
+            let checkpoint: SignedCheckpoint = serde_json::from_str(&raw).context("invalid signed checkpoint JSON")?;
+            let store = Store::open(&db)?;
+            checkpoint.verify(&store, &public_key)?;
+            println!("Signed checkpoint verified: sequence {}", checkpoint.sequence);
+            println!("Key ID: {}", checkpoint.key_id);
+            println!("Current database history matches the signed prefix.");
         }
         Command::Report { db, tenant } => {
             let store = Store::open(&db)?;
