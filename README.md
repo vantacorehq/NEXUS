@@ -219,9 +219,10 @@ mkdir -p checkpoints
 ./target/release/nexus checkpoint --db nexus.db --to checkpoints/chain-head.json
 ~~~
 
-The command prints the public key and key ID. Retain the checkpoint file and trusted public key outside the database host. Verify a database against that independently retained key:
+The command prints the public key and key ID. Copy the printed public key into `NEXUS_CHECKPOINT_PUBLIC_KEY`, then retain the checkpoint file and trusted public key outside the database host. Verify a database against that independently retained key:
 
 ~~~bash
+export NEXUS_CHECKPOINT_PUBLIC_KEY="<public key printed by nexus checkpoint>"
 ./target/release/nexus verify-checkpoint \
   --db nexus.db \
   --file checkpoints/chain-head.json \
