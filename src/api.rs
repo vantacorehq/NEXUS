@@ -434,6 +434,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn tenant_report_exposes_only_tenant_evidence_count() {
+        let (app, store) = test_router();
+        let policy = Policy::default();
+        {
+            let mut store = store.lock().unwrap();
+            for (id, tenant) in [("report-a", "tenant-a"), ("report-b", "tenant-b")] {
+                let event = Event {
+                    tenant_id: tenant.to_string(),
+                    ..serde_json::from_value(event(id)).unwrap()
+                };
+                store.ingest(&event, &policy.evaluate(&event)).unwrap();
+            }
+        }
+        let response = app.oneshot(authorized_request(
+            Method::GET, "/v1/report", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let parsed: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(parsed["tenant_id"], "tenant-a");
+        assert_eq!(parsed["evidence_records_total"], 1);
+    }
+
+    #[tokio::test]
     async fn policy_denials_are_recorded_as_evidence() {
         let (app, store) = test_router();
         let mut blocked = event("blocked-event");
