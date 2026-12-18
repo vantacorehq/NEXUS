@@ -273,6 +273,35 @@ mod tests {
     }
 
     #[test]
+    fn evidence_persists_across_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("persistent.db");
+        {
+            let mut store = Store::open(path.to_str().unwrap()).unwrap();
+            let event = sample("persisted-event", "tenant-a");
+            let decision = Policy::default().evaluate(&event);
+            store.ingest(&event, &decision).unwrap();
+        }
+        let store = Store::open(path.to_str().unwrap()).unwrap();
+        assert_eq!(store.event_count().unwrap(), 1);
+        assert_eq!(store.evidence_count().unwrap(), 1);
+        assert_eq!(store.verify_evidence_chain().unwrap().0, 1);
+    }
+
+    #[test]
+    fn streaming_verifier_detects_payload_tampering() {
+        let mut store = Store::open(":memory:").unwrap();
+        let event = sample("tamper-target", "tenant-a");
+        let decision = Policy::default().evaluate(&event);
+        store.ingest(&event, &decision).unwrap();
+        store.conn.execute(
+            "UPDATE evidence SET payload_json = '{\"tampered\":true}' WHERE sequence = 1",
+            [],
+        ).unwrap();
+        assert!(store.verify_evidence_chain().is_err());
+    }
+
+    #[test]
     fn tenant_totals_are_isolated() {
         let mut store = Store::open(":memory:").unwrap();
         let policy = Policy::default();
