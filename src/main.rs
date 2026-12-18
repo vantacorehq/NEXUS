@@ -19,6 +19,10 @@ enum Command {
     },
     /// Verify every record in the tamper-evident evidence chain.
     Verify { #[arg(long, default_value = "nexus.db")] db: String },
+    /// Create a standalone, verified SQLite snapshot without overwriting files.
+    Backup { #[arg(long, default_value = "nexus.db")] db: String, #[arg(long)] to: PathBuf },
+    /// Restore a verified snapshot into a new database path without overwriting files.
+    Restore { #[arg(long)] from: PathBuf, #[arg(long)] to: PathBuf },
     /// Print operational, risk, and cost aggregates.
     Report {
         #[arg(long, default_value = "nexus.db")] db: String,
@@ -75,6 +79,19 @@ async fn main() -> Result<()> {
             let (records, head) = store.verify_evidence_chain()?;
             println!("Evidence chain valid: {records} records verified.");
             if let Some(hash) = head { println!("Chain head: {hash}"); }
+        }
+        Command::Backup { db, to } => {
+            let store = Store::open(&db)?;
+            let (records, head) = store.backup_to(&to)?;
+            println!("Verified snapshot created: {}", to.display());
+            println!("Evidence records verified: {records}");
+            if let Some(hash) = head { println!("Snapshot chain head: {hash}"); }
+        }
+        Command::Restore { from, to } => {
+            let (records, head) = Store::restore_from(&from, &to)?;
+            println!("Verified database restored: {}", to.display());
+            println!("Evidence records verified: {records}");
+            if let Some(hash) = head { println!("Restored chain head: {hash}"); }
         }
         Command::Report { db, tenant } => {
             let store = Store::open(&db)?;
