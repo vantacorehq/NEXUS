@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Validate README-local links and the three generated animated demonstrations."""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+README = ROOT / "README.md"
+EXPECTED_GIFS = {
+    "assets/demos/event-fabric.gif",
+    "assets/demos/policy-risk.gif",
+    "assets/demos/evidence-ledger.gif",
+}
+
+
+def fail(message: str) -> None:
+    print(f"ERROR: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def main() -> None:
+    markdown = README.read_text(encoding="utf-8")
+    references = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", markdown)
+    html_sources = re.findall(r"<img\b[^>]*?src=[\"']([^\"']+)[\"']", markdown, re.IGNORECASE)
+    local_refs = set()
+    for raw in [*references, *html_sources]:
+        target = unquote(urlsplit(raw.strip()).path)
+        if not target or target.startswith(("http://", "https://", "data:")):
+            continue
+        local_refs.add(target)
+        if not (ROOT / target).is_file():
+            fail(f"README references missing local asset: {target}")
+
+    missing = EXPECTED_GIFS - local_refs
+    if missing:
+        fail(f"README does not reference required demo assets: {sorted(missing)}")
+
+    for relative in sorted(EXPECTED_GIFS):
+        path = ROOT / relative
+        try:
+            with Image.open(path) as image:
+                if image.format != "GIF":
+                    fail(f"{relative} is not encoded as GIF")
+                if image.size != (960, 540):
+                    fail(f"{relative} has unexpected dimensions {image.size}")
+                if getattr(image, "n_frames", 1) < 12:
+                    fail(f"{relative} is not a meaningful animation")
+                if image.info.get("loop") != 0:
+                    fail(f"{relative} must loop continuously")
+                durations = []
+                for frame_index in range(image.n_frames):
+                    image.seek(frame_index)
+                    durations.append(image.info.get("duration", 0))
+                if not all(duration >= 60 for duration in durations):
+                    fail(f"{relative} contains an invalid frame duration")
+        except (OSError, ValueError) as error:
+            fail(f"cannot decode {relative}: {error}")
+        size = path.stat().st_size
+        if size < 10_000:
+            fail(f"{relative} is unexpectedly small ({size} bytes)")
+        print(f"OK {relative}: 960x540, animated, {size:,} bytes")
+
+    print("README visual assets and local image references are valid.")
+
+
+if __name__ == "__main__":
+    main()
