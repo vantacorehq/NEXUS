@@ -1,0 +1,11 @@
+.git
+.github
+target
+*.db
+*.db-shm
+*.db-wal
+.env
+tenant-tokens.json
+backups
+recovered
+checkpoints

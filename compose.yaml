@@ -1,0 +1,28 @@
+services:
+  nexus:
+    build: .
+    image: vantacorehq/nexus:local
+    restart: unless-stopped
+    environment:
+      NEXUS_TENANT_TOKENS_FILE: /run/secrets/tenant_tokens
+      NEXUS_RATE_LIMIT_PER_MINUTE: ${NEXUS_RATE_LIMIT_PER_MINUTE:-600}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - nexus-data:/var/lib/nexus
+    secrets:
+      - tenant_tokens
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  nexus-data:
+
+secrets:
+  tenant_tokens:
+    file: ${NEXUS_TENANT_TOKENS_FILE_SOURCE:?Set NEXUS_TENANT_TOKENS_FILE_SOURCE to a protected JSON token map}
