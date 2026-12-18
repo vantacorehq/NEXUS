@@ -14,6 +14,14 @@ Use stable event IDs when retrying ingestion. Event IDs are unique within a tena
 
 Policy denials are stored rather than discarded. The CLI reports ALLOW or DENY, while reports count denials and high-risk events. Configure thresholds in JSON and keep policy changes under version control.
 
+## Signed evidence checkpoints
+
+Generate a 32-byte Ed25519 private seed on a trusted administrative system with `openssl rand -hex 32`. Supply it through `NEXUS_CHECKPOINT_PRIVATE_KEY` only to the process creating checkpoints. Run `nexus checkpoint --db nexus.db --to checkpoints/chain-head.json`; the CLI verifies the chain, signs its sequence and head, writes a new file with restrictive Unix permissions, and refuses to overwrite an existing checkpoint.
+
+Record the displayed public key in a separate trusted location. Copy the checkpoint and public key to storage independent of the database host. Verify later with `nexus verify-checkpoint --db nexus.db --file checkpoints/chain-head.json --public-key TRUSTED_PUBLIC_KEY`. Verification validates the Ed25519 signature, recomputes the current evidence chain, and confirms that the database still contains the signed historical hash. The database may contain newer valid records; it may not be rolled back or rewritten at the checkpoint sequence.
+
+Never commit the private seed or place the only checkpoint copy beside the database. Key backup, rotation policy, HSM integration, and remote anchoring automation remain operator responsibilities.
+
 ## Backup and recovery
 
 Create a consistent standalone SQLite snapshot with `nexus backup --db nexus.db --to backups/nexus-2026-12-18.db`. The command uses SQLite's online `VACUUM INTO` snapshot operation, checks SQLite page integrity, and recomputes the full evidence chain before reporting success. It refuses to overwrite an existing destination.

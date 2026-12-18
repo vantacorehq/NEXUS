@@ -28,7 +28,7 @@ The API accepts bounded batches and uses the same transactional store as the CLI
 - Deterministic policy evaluation with versioned policy metadata.
 - Explainable risk scoring.
 - Transactional event and decision persistence in SQLite WAL mode.
-- SHA-256 hash-linked evidence sequence with streaming verification.
+- SHA-256 hash-linked evidence sequence with streaming verification and Ed25519-signed chain-head checkpoints.
 - Verified online SQLite snapshots and non-destructive restore.
 - CLI for initialization, ingestion, verification, backup, restore, and aggregate reporting.
 

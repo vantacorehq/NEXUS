@@ -209,6 +209,27 @@ NEXUS_BENCH_EVENTS=100000 cargo bench --bench ingestion
 
 The benchmark measures transactional batch ingestion and then checks every resulting evidence record with the streaming verifier. Results depend on CPU, filesystem, storage, and build configuration; compare controlled runs on equivalent hardware.
 
+## Signed evidence checkpoints
+
+Create an Ed25519 trust anchor for the evidence chain. Generate a 32-byte private seed outside source control and protect it as a signing secret:
+
+~~~bash
+export NEXUS_CHECKPOINT_PRIVATE_KEY="$(openssl rand -hex 32)"
+mkdir -p checkpoints
+./target/release/nexus checkpoint --db nexus.db --to checkpoints/chain-head.json
+~~~
+
+The command prints the public key and key ID. Retain the checkpoint file and trusted public key outside the database host. Verify a database against that independently retained key:
+
+~~~bash
+./target/release/nexus verify-checkpoint \
+  --db nexus.db \
+  --file checkpoints/chain-head.json \
+  --public-key "$NEXUS_CHECKPOINT_PUBLIC_KEY"
+~~~
+
+A checkpoint signs the sequence, chain head, creation time, and key identity. Verification checks the Ed25519 signature, recomputes the current chain, and compares the signed historical sequence. A database rolled back behind the checkpoint or rewritten at that sequence fails verification. A checkpoint stored only beside the database is not an independent trust anchor.
+
 ## Backup and recovery
 
 NEXUS creates consistent SQLite snapshots using `VACUUM INTO`, verifies the database pages and evidence chain, and refuses to overwrite existing files. Restore uses a temporary copy, re-verifies it, then atomically publishes a new database path. See [Operations](docs/OPERATIONS.md) for recovery guidance.
@@ -239,6 +260,7 @@ CI checks Rust formatting, tests, strict Clippy, release compilation, the ingest
 - [x] SQLite WAL persistence and schema version check
 - [x] SHA-256 hash-linked evidence ledger
 - [x] Streaming integrity verification
+- [x] Ed25519-signed chain-head checkpoints and rollback verification
 - [x] Verified online backup and non-destructive restore
 - [x] CLI, authenticated HTTP API, browser Control Room, operational docs, and reproducible animated demos
 
@@ -247,11 +269,11 @@ CI checks Rust formatting, tests, strict Clippy, release compilation, the ingest
 <details>
 <summary><strong>Not yet shipped</strong></summary>
 
-- [ ] Independently signed checkpoints and external chain-head anchoring
+- [ ] External chain-head anchoring service and managed signing-key integration
 - [ ] Distributed ingestion, durable replay, and backpressure
 - [ ] Identity graph and cross-domain correlation
 - [ ] Production adapters for agent runtimes, commerce, and social platforms
-- [ ] Token rotation, rate limiting, managed secrets, and deployment automation
+- [ ] Automated token rotation, managed secrets, and deployment automation
 
 
 </details>

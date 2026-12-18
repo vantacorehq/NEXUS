@@ -10,7 +10,8 @@ Do not disclose suspected vulnerabilities in public issues. Use GitHub's private
 - Configure `NEXUS_TENANT_TOKENS` as a JSON object mapping each tenant ID to a distinct high-entropy bearer token of at least 32 bytes.
 - Never commit tokens, production databases, customer payloads, or unredacted event exports.
 - Restrict filesystem access to the SQLite database and its WAL sidecars.
-- Treat hash-chain verification failures as integrity incidents; preserve the database before investigation.
+- Treat hash-chain or signed-checkpoint verification failures as integrity incidents; preserve the database before investigation.
+- Keep `NEXUS_CHECKPOINT_PRIVATE_KEY` out of source control and the database host where possible; retain signed checkpoints and trusted public keys independently.
 
 ## Scope
 

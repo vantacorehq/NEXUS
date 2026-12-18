@@ -17,11 +17,12 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 - Composite tenant/event identifiers prevent duplicate ingestion within a tenant without allowing one tenant to reserve another tenant's source IDs.
 - A process-local sliding-window limiter bounds authenticated requests per tenant and returns `429` with `Retry-After`.
 - Hash-linked evidence detects modification, deletion, insertion, and reordering within the retained chain.
+- Ed25519-signed checkpoints bind a trusted key to a sequence and chain head, allowing rollback detection when checkpoints and public keys are retained independently.
 - Policy decisions are persisted alongside the event they evaluate.
 
 ## Explicit limitations
 - The HTTP API uses distinct tenant-bound bearer tokens and enforces tenant scope on ingestion and reports. It does not provide token rotation, TLS termination, rate limiting, or encryption-at-rest.
-- The local database has no external key management or independently signed chain-head anchoring.
+- The local database has no external key management, HSM integration, or automated remote checkpoint anchoring.
 - SHA-256 chaining provides tamper evidence, not non-repudiation.
 - Risk scoring is a transparent baseline, not a trained fraud or abuse classifier.
 - Operators must protect policy files and database backups with host-level access controls.
