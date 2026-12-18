@@ -29,8 +29,11 @@ def main() -> None:
     html_sources = re.findall(r"<img\b[^>]*?src=[\"']([^\"']+)[\"']", markdown, re.IGNORECASE)
     local_refs = set()
     for raw in [*references, *html_sources]:
-        target = unquote(urlsplit(raw.strip()).path)
-        if not target or target.startswith(("http://", "https://", "data:")):
+        parsed = urlsplit(raw.strip())
+        if parsed.scheme or parsed.netloc:
+            continue
+        target = unquote(parsed.path)
+        if not target:
             continue
         local_refs.add(target)
         if not (ROOT / target).is_file():
