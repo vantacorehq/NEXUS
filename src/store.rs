@@ -1,4 +1,5 @@
 use crate::{ledger, model::{Decision, Event, EvidenceRecord}};
+use anyhow::Context;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Transaction};
 use std::{fs, io::Write, path::Path};
 
