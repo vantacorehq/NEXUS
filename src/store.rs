@@ -1,5 +1,6 @@
 use crate::{ledger, model::{Decision, Event, EvidenceRecord}};
-use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Transaction};
+use std::{fs, io::Write, path::Path};
 
 pub struct Store { conn: Connection }
 
@@ -63,6 +64,61 @@ impl Store {
         Ok(hashes)
     }
 
+    /// Create a consistent, standalone SQLite snapshot and verify it before returning.
+    pub fn backup_to(&self, destination: &Path) -> anyhow::Result<(i64, Option<String>)> {
+        ensure_destination_available(destination)?;
+        let destination_text = destination.to_str()
+            .ok_or_else(|| anyhow::anyhow!("backup path must be valid UTF-8"))?;
+        self.conn.execute("VACUUM INTO ?1", [destination_text])
+            .with_context(|| format!("creating SQLite snapshot at {}", destination.display()))?;
+        match verify_database_file(destination) {
+            Ok(result) => Ok(result),
+            Err(error) => {
+                let _ = fs::remove_file(destination);
+                Err(error.context("new backup failed integrity or evidence verification"))
+            }
+        }
+    }
+
+    /// Restore a verified standalone snapshot into a new database path.
+    /// Existing destinations are never overwritten.
+    pub fn restore_from(source: &Path, destination: &Path) -> anyhow::Result<(i64, Option<String>)> {
+        anyhow::ensure!(source.is_file(), "restore source is not a regular file");
+        ensure_destination_available(destination)?;
+        let source_path = fs::canonicalize(source)?;
+        let parent = destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        anyhow::ensure!(parent.is_dir(), "restore destination parent directory does not exist");
+        let canonical_parent = fs::canonicalize(parent)?;
+        let destination_name = destination.file_name()
+            .ok_or_else(|| anyhow::anyhow!("restore destination must include a file name"))?;
+        let canonical_destination = canonical_parent.join(destination_name);
+        anyhow::ensure!(source_path != canonical_destination, "restore source and destination must differ");
+
+        // Validate before copying, then validate the copied bytes before atomic publication.
+        verify_database_file(&source_path)?;
+        let temporary = canonical_parent.join(format!(
+            ".{}.restore-{}.tmp", destination_name.to_string_lossy(), std::process::id()
+        ));
+        let result = (|| -> anyhow::Result<(i64, Option<String>)> {
+            let mut input = fs::File::open(&source_path)?;
+            let mut output = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)
+                .with_context(|| format!("creating temporary restore file {}", temporary.display()))?;
+            std::io::copy(&mut input, &mut output)?;
+            output.flush()?;
+            output.sync_all()?;
+            drop(output);
+            let verification = verify_database_file(&temporary)
+                .context("copied restore image failed verification")?;
+            fs::rename(&temporary, &canonical_destination)
+                .with_context(|| format!("publishing restored database at {}", canonical_destination.display()))?;
+            Ok(verification)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&temporary);
+        }
+        result
+    }
+
     pub fn evidence(&self) -> anyhow::Result<Vec<EvidenceRecord>> {
         let mut stmt = self.conn.prepare("SELECT sequence,event_id,previous_hash,payload_json,hash FROM evidence ORDER BY sequence")?;
         let rows = stmt.query_map([], |row| {
@@ -119,29 +175,7 @@ impl Store {
 
     /// Verify the chain one row at a time, keeping memory usage constant.
     pub fn verify_evidence_chain(&self) -> anyhow::Result<(i64, Option<String>)> {
-        let mut statement = self.conn.prepare(
-            "SELECT sequence,event_id,previous_hash,payload_json,hash FROM evidence ORDER BY sequence"
-        )?;
-        let mut rows = statement.query([])?;
-        let mut expected_sequence = 1_i64;
-        let mut previous_hash = "GENESIS".to_string();
-        while let Some(row) = rows.next()? {
-            let sequence: i64 = row.get(0)?;
-            let event_id: String = row.get(1)?;
-            let recorded_previous: String = row.get(2)?;
-            let payload_json: String = row.get(3)?;
-            let recorded_hash: String = row.get(4)?;
-            anyhow::ensure!(sequence == expected_sequence,
-                "sequence gap: expected {expected_sequence}, found {sequence}");
-            anyhow::ensure!(recorded_previous == previous_hash,
-                "previous hash mismatch at sequence {sequence}");
-            let payload: serde_json::Value = serde_json::from_str(&payload_json)?;
-            let calculated = ledger::calculate_hash(sequence, &event_id, &recorded_previous, &payload)?;
-            anyhow::ensure!(recorded_hash == calculated, "hash mismatch at sequence {sequence}");
-            previous_hash = recorded_hash;
-            expected_sequence += 1;
-        }
-        Ok((expected_sequence - 1, if expected_sequence == 1 { None } else { Some(previous_hash) }))
+        verify_connection(&self.conn)
     }
 
     pub fn totals(&self) -> anyhow::Result<(i64, f64, i64, i64)> {
@@ -152,6 +186,52 @@ impl Store {
         anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
         totals_query(&self.conn, Some(tenant_id))
     }
+}
+
+fn ensure_destination_available(destination: &Path) -> anyhow::Result<()> {
+    match fs::symlink_metadata(destination) {
+        Ok(_) => anyhow::bail!("destination already exists: {}", destination.display()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let parent = destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    anyhow::ensure!(parent.is_dir(), "destination parent directory does not exist");
+    anyhow::ensure!(destination.file_name().is_some(), "destination must include a file name");
+    Ok(())
+}
+
+fn verify_database_file(path: &Path) -> anyhow::Result<(i64, Option<String>)> {
+    let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .with_context(|| format!("opening database image {}", path.display()))?;
+    let integrity: String = connection.pragma_query_value(None, "integrity_check", |row| row.get(0))?;
+    anyhow::ensure!(integrity == "ok", "SQLite integrity_check failed: {integrity}");
+    verify_connection(&connection)
+}
+
+fn verify_connection(connection: &Connection) -> anyhow::Result<(i64, Option<String>)> {
+    let mut statement = connection.prepare(
+        "SELECT sequence,event_id,previous_hash,payload_json,hash FROM evidence ORDER BY sequence"
+    )?;
+    let mut rows = statement.query([])?;
+    let mut expected_sequence = 1_i64;
+    let mut previous_hash = "GENESIS".to_string();
+    while let Some(row) = rows.next()? {
+        let sequence: i64 = row.get(0)?;
+        let event_id: String = row.get(1)?;
+        let recorded_previous: String = row.get(2)?;
+        let payload_json: String = row.get(3)?;
+        let recorded_hash: String = row.get(4)?;
+        anyhow::ensure!(sequence == expected_sequence,
+            "sequence gap: expected {expected_sequence}, found {sequence}");
+        anyhow::ensure!(recorded_previous == previous_hash,
+            "previous hash mismatch at sequence {sequence}");
+        let payload: serde_json::Value = serde_json::from_str(&payload_json)?;
+        let calculated = ledger::calculate_hash(sequence, &event_id, &recorded_previous, &payload)?;
+        anyhow::ensure!(recorded_hash == calculated, "hash mismatch at sequence {sequence}");
+        previous_hash = recorded_hash;
+        expected_sequence += 1;
+    }
+    Ok((expected_sequence - 1, if expected_sequence == 1 { None } else { Some(previous_hash) }))
 }
 
 fn insert_one(tx: &Transaction<'_>, event: &Event, decision: &Decision) -> anyhow::Result<String> {
@@ -320,6 +400,56 @@ mod tests {
         }
         assert_eq!(store.evidence_count_for_tenant("alpha").unwrap(), 2);
         assert_eq!(store.evidence_count_for_tenant("beta").unwrap(), 1);
+    }
+
+    #[test]
+    fn backup_is_a_standalone_verified_snapshot() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.db");
+        let backup = directory.path().join("backup.db");
+        {
+            let mut store = Store::open(source.to_str().unwrap()).unwrap();
+            let event = sample("backup-event", "tenant-a");
+            store.ingest(&event, &Policy::default().evaluate(&event)).unwrap();
+            let (count, _) = store.backup_to(&backup).unwrap();
+            assert_eq!(count, 1);
+        }
+        let restored = Store::open(backup.to_str().unwrap()).unwrap();
+        assert_eq!(restored.event_count().unwrap(), 1);
+        assert_eq!(restored.verify_evidence_chain().unwrap().0, 1);
+    }
+
+    #[test]
+    fn backup_refuses_to_overwrite_existing_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.db");
+        let destination = directory.path().join("existing.db");
+        let store = Store::open(source.to_str().unwrap()).unwrap();
+        fs::write(&destination, b"keep-me").unwrap();
+        assert!(store.backup_to(&destination).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"keep-me");
+    }
+
+    #[test]
+    fn restore_verifies_snapshot_and_never_overwrites_destination() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.db");
+        let backup = directory.path().join("backup.db");
+        let restored = directory.path().join("restored.db");
+        {
+            let mut store = Store::open(source.to_str().unwrap()).unwrap();
+            let event = sample("restore-event", "tenant-a");
+            store.ingest(&event, &Policy::default().evaluate(&event)).unwrap();
+            store.backup_to(&backup).unwrap();
+        }
+        let (count, _) = Store::restore_from(&backup, &restored).unwrap();
+        assert_eq!(count, 1);
+        let reopened = Store::open(restored.to_str().unwrap()).unwrap();
+        assert_eq!(reopened.event_count().unwrap(), 1);
+        let existing = directory.path().join("existing.db");
+        fs::write(&existing, b"untouched").unwrap();
+        assert!(Store::restore_from(&backup, &existing).is_err());
+        assert_eq!(fs::read(existing).unwrap(), b"untouched");
     }
 
     #[test]
