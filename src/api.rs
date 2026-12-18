@@ -5,7 +5,7 @@ use axum::{
     extract::{Extension, Query, State},
     http::{header::AUTHORIZATION, Request, StatusCode},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{Html, IntoResponse, Response},
     routing::get,
     extract::DefaultBodyLimit,
     Json, Router,
@@ -120,6 +120,8 @@ fn router(state: ApiState) -> Router {
         .route("/evidence/verify", get(verify))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
+        .route("/", get(dashboard))
+        .route("/dashboard", get(dashboard))
         .route("/healthz", get(health))
         .nest("/v1", protected)
         .layer(DefaultBodyLimit::max(16 * 1024 * 1024))
@@ -145,6 +147,10 @@ async fn authenticate(
     };
     request.extensions_mut().insert(AuthenticatedTenant(tenant));
     next.run(request).await
+}
+
+async fn dashboard() -> Html<&'static str> {
+    Html(include_str!("../web/dashboard.html"))
 }
 
 async fn health() -> Json<Value> {
