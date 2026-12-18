@@ -54,11 +54,11 @@ The authenticated tenant is always applied by the server; callers cannot overrid
 
 ## GET /v1/report
 
-Optional query parameter: `tenant`. The authenticated token is bound to exactly one tenant; omitting the parameter uses that tenant, while requesting another tenant returns `403`. Returns event count, attributed cost, policy denials, high-risk events, and the database-wide evidence-record count. The evidence count is global because the ledger is a single ordered chain.
+Optional query parameter: `tenant`. The authenticated token is bound to exactly one tenant; omitting the parameter uses that tenant, while requesting another tenant returns `403`. Returns event count, attributed cost, policy denials, high-risk events, and the authenticated tenant's evidence-record count.
 
 ## GET /v1/evidence/verify
 
-Recomputes the full chain and returns `valid`, the number of records verified, and the current chain head. Integrity failure returns `409`; preserve the database and investigate rather than rewriting evidence.
+Recomputes the full shared chain and returns `valid` plus the authenticated tenant's evidence-record count. Global record counts and the chain head are not disclosed to tenant clients. Integrity failure returns `409`; preserve the database and investigate rather than rewriting evidence.
 
 ## Deployment boundary
 
