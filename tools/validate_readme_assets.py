@@ -31,6 +31,8 @@ def fail(message: str) -> None:
 
 def main() -> None:
     markdown = README.read_text(encoding="utf-8")
+    if r"\\n" in markdown:
+        fail("README contains a literal escaped newline; repair the Markdown structure")
     if not DASHBOARD.is_file():
         fail("missing functional Control Room: web/dashboard.html")
     dashboard = DASHBOARD.read_text(encoding="utf-8")
