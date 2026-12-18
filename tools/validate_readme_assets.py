@@ -31,9 +31,11 @@ def fail(message: str) -> None:
 def main() -> None:
     markdown = README.read_text(encoding="utf-8")
     references = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", markdown)
+    markdown_links = re.findall(r"(?<!!)\[[^\]]+\]\(([^)]+)\)", markdown)
     html_sources = re.findall(r"<img\b[^>]*?src=[\"']([^\"']+)[\"']", markdown, re.IGNORECASE)
+    html_links = re.findall(r"<a\b[^>]*?href=[\"']([^\"']+)[\"']", markdown, re.IGNORECASE)
     local_refs = set()
-    for raw in [*references, *html_sources]:
+    for raw in [*references, *markdown_links, *html_sources, *html_links]:
         parsed = urlsplit(raw.strip())
         if parsed.scheme or parsed.netloc:
             continue
