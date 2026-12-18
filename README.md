@@ -126,6 +126,7 @@ Initialize, ingest, verify, and report:
   --policy config/policy.example.json
 
 ./target/release/nexus verify --db nexus.db
+mkdir -p backups recovered
 ./target/release/nexus backup --db nexus.db --to backups/nexus.db
 ./target/release/nexus restore --from backups/nexus.db --to recovered/nexus.db
 ./target/release/nexus report --db nexus.db
