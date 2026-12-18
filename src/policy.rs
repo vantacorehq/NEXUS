@@ -62,6 +62,22 @@ impl Policy {
 mod tests {
     use super::*;
     #[test]
+    fn denies_missing_provenance_when_policy_requires_it() {
+        let mut event = Event {
+            event_id: "event-1".into(), tenant_id: "tenant-a".into(),
+            actor_id: Some("agent-1".into()), event_type: "tool.call".into(),
+            resource: "crm/contact/1".into(), occurred_at: 1, cost_usd: 0.1,
+            attributes: serde_json::Map::new(),
+        };
+        let policy = Policy { deny_unverified_provenance: true, ..Policy::default() };
+        let decision = policy.evaluate(&event);
+        assert!(!decision.allowed);
+        assert!(decision.reasons.iter().any(|reason| reason == "provenance_not_verified"));
+        event.attributes.insert("provenance_verified".into(), serde_json::json!(true));
+        assert!(policy.evaluate(&event).allowed);
+    }
+
+    #[test]
     fn rejects_invalid_cost_threshold() {
         let policy = Policy { max_event_cost_usd: f64::NAN, ..Policy::default() };
         assert!(policy.validate().is_err());
