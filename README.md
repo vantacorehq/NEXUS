@@ -95,13 +95,13 @@ flowchart LR
 The repository includes a responsive browser dashboard served directly by the NEXUS API. It is not a static mockup: it reads tenant-scoped reports and event pages, submits events through the authenticated ingestion endpoint, and runs full evidence-chain verification.
 
 - **Dashboard:** `http://127.0.0.1:8080/` (also `/dashboard`)
-- **Connection:** enter the API base URL and a tenant bearer token.
+- **Connection:** the dashboard uses its own API origin; enter a tenant bearer token.
 - **Session handling:** the token is stored in `sessionStorage` for the current browser tab and cleared when the session is disconnected.
 - **No third-party frontend runtime:** the dashboard is self-contained HTML, CSS, and JavaScript served by Axum.
 
 <img src="assets/control-room-concept.svg" alt="NEXUS Control Room visual design reference" width="100%"/>
 
-The SVG above is the visual design reference; `web/dashboard.html` is the functional interface.
+`web/dashboard.html` is the functional interface served by the API.
 
 ## Quick start
 
@@ -244,7 +244,7 @@ CI checks Rust formatting, tests, strict Clippy, release compilation, the ingest
 - [ ] Identity graph and cross-domain correlation
 - [ ] Production adapters for agent runtimes, commerce, and social platforms
 - [ ] Token rotation, rate limiting, managed secrets, and deployment automation
-- [ ] A browser-based operational dashboard
+
 
 </details>
 
