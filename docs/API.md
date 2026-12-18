@@ -10,6 +10,17 @@ Authorization: Bearer <tenant-specific-token>
 
 The server requires `NEXUS_TENANT_TOKENS` to contain a JSON object mapping tenant IDs to distinct bearer tokens of at least 32 bytes. Tokens are compared in constant time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes.
 
+## Browser Control Room
+
+The API serves the self-contained operational dashboard at `GET /` and `GET /dashboard`. Open the dashboard from the same origin as the API, enter a tenant bearer token, and connect. The interface uses the authenticated endpoints below to:
+
+- display the authenticated tenant's event count, attributed cost, denials, and high-risk count;
+- list the latest 25 tenant-scoped events;
+- submit a single event through the normal validation, policy, and atomic evidence path;
+- trigger a full evidence-chain verification and display the verified record count and chain head.
+
+The bearer token is held in browser `sessionStorage` for the current tab and can be cleared with **Clear session**. The dashboard deliberately uses same-origin requests; it does not configure permissive cross-origin access. Serve the API and dashboard behind HTTPS when used beyond a local development environment.
+
 ## GET /healthz
 
 Returns `200` when the process is responsive:
