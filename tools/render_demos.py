@@ -55,9 +55,9 @@ def frame_base(title: str, subtitle: str) -> tuple[Image.Image, ImageDraw.ImageD
     draw.text((48, 30), "NEXUS  /  LIVE SYSTEM TRACE", font=font(16, True), fill=CYAN)
     draw.text((48, 70), title, font=font(34, True), fill=WHITE)
     draw.text((50, 120), subtitle, font=font(17), fill=MUTED)
-    rounded(draw, (840, 32, 916, 64), (13, 42, 43), (35, 115, 111), 16)
-    draw.ellipse((852, 43, 864, 55), fill=GREEN)
-    draw.text((873, 39), "LIVE", font=font(13, True), fill=GREEN)
+    rounded(draw, (804, 32, 916, 64), (34, 31, 17), (126, 94, 40), 16)
+    draw.ellipse((816, 43, 828, 55), fill=AMBER)
+    draw.text((838, 39), "TRACE DEMO", font=font(12, True), fill=AMBER)
     return image, draw
 
 
@@ -83,7 +83,7 @@ def event_fabric() -> None:
     for tick in range(32):
         image, draw = frame_base(
             "Event fabric / end-to-end trace",
-            "One normalized event crosses validation, policy, risk, and evidence.",
+            "Illustrative event path through validation, policy, risk, and evidence.",
         )
         y = 285
         for index, ((label, x), color) in enumerate(zip(nodes, colors)):
@@ -102,7 +102,7 @@ def event_fabric() -> None:
         draw.text((360, 438), "acme-prod", font=font(20, True), fill=WHITE)
         draw.text((630, 410), "PIPELINE LATENCY", font=font(13, True), fill=MUTED)
         draw.text((630, 438), f"{18 + (tick % 5) * 2} ms", font=font(20, True), fill=GREEN)
-        draw.text((48, 510), "ONE EVENT CONTRACT   •   DETERMINISTIC DECISIONS   •   AUDITABLE OUTPUT",
+        draw.text((48, 510), "ILLUSTRATIVE TRACE   •   NOT LIVE TELEMETRY   •   EVENT CONTRACT",
                   font=font(12, True), fill=MUTED)
         frames.append(image)
     finish(frames, "event-fabric.gif")
@@ -116,7 +116,7 @@ def policy_risk() -> None:
         allow = score < 50
         image, draw = frame_base(
             "Policy control / explainable risk",
-            "Decisions come from explicit signals, not a black-box label.",
+            "Illustrative signal values; decisions come from explicit policy rules.",
         )
         rounded(draw, (48, 175, 590, 455), PANEL, BORDER, 18)
         draw.text((78, 205), "RISK SCORE", font=font(14, True), fill=MUTED)
@@ -149,7 +149,7 @@ def policy_risk() -> None:
         draw.text((658, 405), "REASON CODE", font=font(12, True), fill=MUTED)
         draw.text((658, 428), "signals_clear" if allow else "risk_threshold",
                   font=font(14), fill=GREEN if allow else AMBER)
-        draw.text((48, 510), "EXPLICIT SIGNALS   •   VERSIONED POLICY   •   REASON-CODED DECISIONS",
+        draw.text((48, 510), "ILLUSTRATIVE SIGNALS   •   VERSIONED POLICY   •   REASON-CODED DECISIONS",
                   font=font(12, True), fill=MUTED)
         frames.append(image)
     finish(frames, "policy-risk.gif")
@@ -163,7 +163,7 @@ def evidence_ledger() -> None:
         active = (tick // 4) % 4
         image, draw = frame_base(
             "Evidence ledger / integrity verification",
-            "Every record commits to its payload and the previous record hash.",
+            "Illustrative hashes show how each record links to its predecessor.",
         )
         rounded(draw, (48, 175, 912, 455), PANEL, BORDER, 18)
         draw.text((78, 205), "APPEND-ONLY EVIDENCE CHAIN", font=font(14, True), fill=MUTED)
@@ -184,7 +184,7 @@ def evidence_ledger() -> None:
         draw.ellipse((100, 401, 118, 419), fill=GREEN)
         draw.text((134, 398), "CHAIN INTEGRITY VERIFIED", font=font(16, True), fill=GREEN)
         draw.text((700, 401), "4 / 4 RECORDS", font=font(13, True), fill=WHITE)
-        draw.text((48, 510), "SEQUENCE CHECK   •   PREVIOUS-HASH LINK   •   PAYLOAD RECOMPUTATION",
+        draw.text((48, 510), "ILLUSTRATIVE HASHES   •   PREVIOUS-HASH LINK   •   PAYLOAD RECOMPUTATION",
                   font=font(12, True), fill=MUTED)
         frames.append(image)
     finish(frames, "evidence-ledger.gif")
