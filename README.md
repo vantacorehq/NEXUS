@@ -215,7 +215,8 @@ NEXUS includes a non-root Docker image and a hardened Compose service. Create a 
 
 ~~~bash
 printf '{"acme":"%s"}' "$(openssl rand -hex 32)" > tenant-tokens.json
-chmod 600 tenant-tokens.json
+sudo chown 10001:10001 tenant-tokens.json
+chmod 0400 tenant-tokens.json
 export NEXUS_TENANT_TOKENS_FILE_SOURCE="$PWD/tenant-tokens.json"
 docker compose up --build -d
 docker compose logs -f nexus

@@ -7,3 +7,4 @@
 backups/
 recovered/
 checkpoints/
+tenant-tokens.json
