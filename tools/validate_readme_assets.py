@@ -11,6 +11,11 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
+EXPECTED_SVGS = {
+    "assets/nexus-cover.svg",
+    "assets/architecture-map.svg",
+    "assets/control-room-concept.svg",
+}
 EXPECTED_GIFS = {
     "assets/demos/event-fabric.gif",
     "assets/demos/policy-risk.gif",
@@ -39,9 +44,17 @@ def main() -> None:
         if not (ROOT / target).is_file():
             fail(f"README references missing local asset: {target}")
 
-    missing = EXPECTED_GIFS - local_refs
+    missing = (EXPECTED_GIFS | EXPECTED_SVGS) - local_refs
     if missing:
         fail(f"README does not reference required demo assets: {sorted(missing)}")
+
+    for relative in sorted(EXPECTED_SVGS):
+        content = (ROOT / relative).read_text(encoding="utf-8")
+        if "<svg" not in content or "</svg>" not in content:
+            fail(f"{relative} is not a complete SVG document")
+        if len(content) < 1_000:
+            fail(f"{relative} is unexpectedly small ({len(content)} bytes)")
+        print(f"OK {relative}: SVG document, {len(content):,} bytes")
 
     for relative in sorted(EXPECTED_GIFS):
         path = ROOT / relative
