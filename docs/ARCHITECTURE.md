@@ -23,7 +23,8 @@ The API accepts bounded batches and uses the same transactional store as the CLI
 
 ## Implemented boundary
 
-- Validated tenant-scoped event envelope.
+- Validated tenant-scoped event envelope with composite `(tenant_id, event_id)` identity.
+- Schema v1-to-v2 migration preserving existing evidence while enabling tenant-local event identifiers.
 - Deterministic policy evaluation with versioned policy metadata.
 - Explainable risk scoring.
 - Transactional event and decision persistence in SQLite WAL mode.

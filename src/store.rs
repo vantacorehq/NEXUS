@@ -12,34 +12,66 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "busy_timeout", 5_000)?;
         let schema_version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        anyhow::ensure!(schema_version <= 1,
+        anyhow::ensure!(schema_version <= 2,
             "database schema version {schema_version} is newer than this NEXUS build supports");
-        if schema_version == 0 {
-            conn.execute_batch("
+        match schema_version {
+            0 => conn.execute_batch("
                 BEGIN IMMEDIATE;
-                CREATE TABLE IF NOT EXISTS events (
-                    event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, actor_id TEXT,
+                CREATE TABLE events (
+                    event_id TEXT NOT NULL, tenant_id TEXT NOT NULL, actor_id TEXT,
                     event_type TEXT NOT NULL, resource TEXT NOT NULL, occurred_at INTEGER NOT NULL,
                     cost_usd REAL NOT NULL CHECK(cost_usd >= 0), payload_json TEXT NOT NULL,
-                    decision_json TEXT NOT NULL
+                    decision_json TEXT NOT NULL, PRIMARY KEY(tenant_id,event_id)
                 );
-                CREATE INDEX IF NOT EXISTS idx_events_tenant_time ON events(tenant_id, occurred_at);
-                CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type);
-                CREATE TABLE IF NOT EXISTS evidence (
-                    sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE,
-                    previous_hash TEXT NOT NULL, payload_json TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
-                    FOREIGN KEY(event_id) REFERENCES events(event_id)
+                CREATE TABLE evidence (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL, previous_hash TEXT NOT NULL,
+                    payload_json TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
+                    UNIQUE(tenant_id,event_id),
+                    FOREIGN KEY(tenant_id,event_id) REFERENCES events(tenant_id,event_id)
                 );
-                PRAGMA user_version = 1;
+                CREATE INDEX idx_events_tenant_feed ON events(tenant_id,occurred_at DESC,event_id ASC);
+                CREATE INDEX idx_events_type ON events(event_type);
+                CREATE INDEX idx_evidence_tenant ON evidence(tenant_id,sequence);
+                PRAGMA user_version = 2;
                 COMMIT;
-            ")?;
-        } else {
-            // Re-assert required indexes on an already initialized database.
-            conn.execute_batch("
-                CREATE INDEX IF NOT EXISTS idx_events_tenant_time ON events(tenant_id, occurred_at);
+            ")?,
+            1 => conn.execute_batch("
+                BEGIN IMMEDIATE;
+                CREATE TABLE events_v2 (
+                    event_id TEXT NOT NULL, tenant_id TEXT NOT NULL, actor_id TEXT,
+                    event_type TEXT NOT NULL, resource TEXT NOT NULL, occurred_at INTEGER NOT NULL,
+                    cost_usd REAL NOT NULL CHECK(cost_usd >= 0), payload_json TEXT NOT NULL,
+                    decision_json TEXT NOT NULL, PRIMARY KEY(tenant_id,event_id)
+                );
+                CREATE TABLE evidence_v2 (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL, previous_hash TEXT NOT NULL,
+                    payload_json TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
+                    UNIQUE(tenant_id,event_id),
+                    FOREIGN KEY(tenant_id,event_id) REFERENCES events_v2(tenant_id,event_id)
+                );
+                INSERT INTO events_v2(event_id,tenant_id,actor_id,event_type,resource,occurred_at,cost_usd,payload_json,decision_json)
+                    SELECT event_id,tenant_id,actor_id,event_type,resource,occurred_at,cost_usd,payload_json,decision_json FROM events;
+                INSERT INTO evidence_v2(sequence,tenant_id,event_id,previous_hash,payload_json,hash)
+                    SELECT e.sequence,v.tenant_id,e.event_id,e.previous_hash,e.payload_json,e.hash
+                    FROM evidence e INNER JOIN events v ON v.event_id=e.event_id;
+                DROP TABLE evidence;
+                DROP TABLE events;
+                ALTER TABLE events_v2 RENAME TO events;
+                ALTER TABLE evidence_v2 RENAME TO evidence;
+                CREATE INDEX idx_events_tenant_feed ON events(tenant_id,occurred_at DESC,event_id ASC);
+                CREATE INDEX idx_events_type ON events(event_type);
+                CREATE INDEX idx_evidence_tenant ON evidence(tenant_id,sequence);
+                PRAGMA user_version = 2;
+                COMMIT;
+            ")?,
+            _ => conn.execute_batch("
+                CREATE INDEX IF NOT EXISTS idx_events_tenant_feed ON events(tenant_id,occurred_at DESC,event_id ASC);
                 CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type);
-            ")?;
-        }
+                CREATE INDEX IF NOT EXISTS idx_evidence_tenant ON evidence(tenant_id,sequence);
+            ")?,
+        };
         Ok(Self { conn })
     }
 
@@ -140,15 +172,15 @@ impl Store {
     }
 
     pub fn evidence(&self) -> anyhow::Result<Vec<EvidenceRecord>> {
-        let mut stmt = self.conn.prepare("SELECT sequence,event_id,previous_hash,payload_json,hash FROM evidence ORDER BY sequence")?;
+        let mut stmt = self.conn.prepare("SELECT sequence,tenant_id,event_id,previous_hash,payload_json,hash FROM evidence ORDER BY sequence")?;
         let rows = stmt.query_map([], |row| {
-            let payload: String = row.get(3)?;
+            let payload: String = row.get(4)?;
             let parsed = serde_json::from_str(&payload).map_err(|err| {
-                rusqlite::Error::FromSqlConversionFailure(3, rusqlite::types::Type::Text, Box::new(err))
+                rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, Box::new(err))
             })?;
             Ok(EvidenceRecord {
-                sequence: row.get(0)?, event_id: row.get(1)?, previous_hash: row.get(2)?,
-                payload: parsed, hash: row.get(4)?,
+                sequence: row.get(0)?, tenant_id: row.get(1)?, event_id: row.get(2)?,
+                previous_hash: row.get(3)?, payload: parsed, hash: row.get(5)?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
@@ -188,7 +220,7 @@ impl Store {
     pub fn evidence_count_for_tenant(&self, tenant_id: &str) -> anyhow::Result<i64> {
         anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
         Ok(self.conn.query_row(
-            "SELECT COUNT(*) FROM evidence e INNER JOIN events v ON v.event_id=e.event_id WHERE v.tenant_id=?1",
+            "SELECT COUNT(*) FROM evidence WHERE tenant_id=?1",
             [tenant_id], |row| row.get(0)
         )?)
     }
@@ -251,15 +283,19 @@ fn verify_connection(connection: &Connection) -> anyhow::Result<(i64, Option<Str
     let mut previous_hash = "GENESIS".to_string();
     while let Some(row) = rows.next()? {
         let sequence: i64 = row.get(0)?;
-        let event_id: String = row.get(1)?;
-        let recorded_previous: String = row.get(2)?;
-        let payload_json: String = row.get(3)?;
-        let recorded_hash: String = row.get(4)?;
+        let tenant_id: String = row.get(1)?;
+        let event_id: String = row.get(2)?;
+        let recorded_previous: String = row.get(3)?;
+        let payload_json: String = row.get(4)?;
+        let recorded_hash: String = row.get(5)?;
         anyhow::ensure!(sequence == expected_sequence,
             "sequence gap: expected {expected_sequence}, found {sequence}");
         anyhow::ensure!(recorded_previous == previous_hash,
             "previous hash mismatch at sequence {sequence}");
         let payload: serde_json::Value = serde_json::from_str(&payload_json)?;
+        let payload_tenant = payload.pointer("/event/tenant_id").and_then(serde_json::Value::as_str);
+        anyhow::ensure!(payload_tenant == Some(tenant_id.as_str()),
+            "tenant identity mismatch at sequence {sequence}");
         let calculated = ledger::calculate_hash(sequence, &event_id, &recorded_previous, &payload)?;
         anyhow::ensure!(recorded_hash == calculated, "hash mismatch at sequence {sequence}");
         previous_hash = recorded_hash;
@@ -285,8 +321,8 @@ fn insert_one(tx: &Transaction<'_>, event: &Event, decision: &Decision) -> anyho
     let evidence_payload = serde_json::json!({"event":event,"decision":decision});
     let hash = ledger::calculate_hash(sequence, &event.event_id, &previous_hash, &evidence_payload)?;
     tx.execute(
-        "INSERT INTO evidence(sequence,event_id,previous_hash,payload_json,hash) VALUES(?1,?2,?3,?4,?5)",
-        params![sequence, event.event_id, previous_hash, evidence_payload.to_string(), hash],
+        "INSERT INTO evidence(sequence,tenant_id,event_id,previous_hash,payload_json,hash) VALUES(?1,?2,?3,?4,?5,?6)",
+        params![sequence, event.tenant_id, event.event_id, previous_hash, evidence_payload.to_string(), hash],
     )?;
     Ok(hash)
 }
@@ -350,6 +386,68 @@ mod tests {
     }
 
     #[test]
+    fn migrates_v1_database_and_preserves_existing_evidence() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("legacy-v1.db");
+        let event = sample("legacy-event", "tenant-a");
+        let decision = Policy::default().evaluate(&event);
+        let payload = json!({"event":event,"decision":decision});
+        let payload_json = serde_json::to_string(&payload).unwrap();
+        let hash = ledger::calculate_hash(1, "legacy-event", "GENESIS", &payload).unwrap();
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection.execute_batch("
+                CREATE TABLE events (
+                    event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, actor_id TEXT,
+                    event_type TEXT NOT NULL, resource TEXT NOT NULL, occurred_at INTEGER NOT NULL,
+                    cost_usd REAL NOT NULL CHECK(cost_usd >= 0), payload_json TEXT NOT NULL,
+                    decision_json TEXT NOT NULL
+                );
+                CREATE TABLE evidence (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE,
+                    previous_hash TEXT NOT NULL, payload_json TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
+                    FOREIGN KEY(event_id) REFERENCES events(event_id)
+                );
+                PRAGMA user_version=1;
+            ").unwrap();
+            let legacy_event: Event = serde_json::from_value(payload["event"].clone()).unwrap();
+            let legacy_decision: Decision = serde_json::from_value(payload["decision"].clone()).unwrap();
+            connection.execute(
+                "INSERT INTO events(event_id,tenant_id,actor_id,event_type,resource,occurred_at,cost_usd,payload_json,decision_json)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                params![legacy_event.event_id, legacy_event.tenant_id, legacy_event.actor_id,
+                    legacy_event.event_type, legacy_event.resource, legacy_event.occurred_at,
+                    legacy_event.cost_usd, serde_json::to_string(&legacy_event).unwrap(),
+                    serde_json::to_string(&legacy_decision).unwrap()],
+            ).unwrap();
+            connection.execute(
+                "INSERT INTO evidence(sequence,event_id,previous_hash,payload_json,hash) VALUES(1,?1,'GENESIS',?2,?3)",
+                params!["legacy-event", payload_json, hash],
+            ).unwrap();
+        }
+        let migrated = Store::open(path.to_str().unwrap()).unwrap();
+        assert_eq!(migrated.event_count().unwrap(), 1);
+        assert_eq!(migrated.evidence_count_for_tenant("tenant-a").unwrap(), 1);
+        assert_eq!(migrated.verify_evidence_chain().unwrap().0, 1);
+        let version: i64 = migrated.conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, 2);
+    }
+
+    #[test]
+    fn event_ids_are_unique_per_tenant_not_globally() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        for tenant in ["tenant-a", "tenant-b"] {
+            let event = sample("shared-source-id", tenant);
+            store.ingest(&event, &policy.evaluate(&event)).unwrap();
+        }
+        assert_eq!(store.event_count().unwrap(), 2);
+        assert_eq!(store.evidence_count_for_tenant("tenant-a").unwrap(), 1);
+        assert_eq!(store.evidence_count_for_tenant("tenant-b").unwrap(), 1);
+        assert_eq!(store.verify_evidence_chain().unwrap().0, 2);
+    }
+
+    #[test]
     fn schema_version_is_persisted_and_future_versions_are_rejected() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("schema.db");
@@ -358,7 +456,7 @@ mod tests {
         }
         let connection = Connection::open(&path).unwrap();
         let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version, 2);
         connection.pragma_update(None, "user_version", 99).unwrap();
         drop(connection);
         assert!(Store::open(path.to_str().unwrap()).is_err());

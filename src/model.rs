@@ -54,6 +54,7 @@ pub struct Decision {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EvidenceRecord {
     pub sequence: i64,
+    pub tenant_id: String,
     pub event_id: String,
     pub previous_hash: String,
     pub payload: Value,

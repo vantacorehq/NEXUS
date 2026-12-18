@@ -14,7 +14,7 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 - Missing provenance is treated as unverified by the baseline risk scorer; policies can require verified provenance for allow decisions.
 - Parameterized SQL statements.
 - SQLite transactions keep event and evidence writes atomic.
-- Unique event identifiers prevent duplicate ingestion.
+- Composite tenant/event identifiers prevent duplicate ingestion within a tenant without allowing one tenant to reserve another tenant's source IDs.
 - Hash-linked evidence detects modification, deletion, insertion, and reordering within the retained chain.
 - Policy decisions are persisted alongside the event they evaluate.
 

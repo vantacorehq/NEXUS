@@ -2,13 +2,13 @@
 
 ## Local database
 
-NEXUS uses SQLite in WAL mode. Keep the database and its WAL sidecar files together while active. Use SQLite's online backup facilities rather than copying only the main database during writes.
+NEXUS uses SQLite in WAL mode and automatically migrates schema version 1 databases to version 2. The migration preserves event payloads, decisions, evidence hashes, and global chain order while changing event identity to the `(tenant_id, event_id)` pair. Keep the database and its WAL sidecar files together while active. Use SQLite's online backup facilities rather than copying only the main database during writes.
 
 ## Event contract
 
-Required fields: `event_id` (stable unique source ID), `tenant_id`, `actor_id` (nullable; default policy denies null), `event_type`, `resource`, `occurred_at` (positive Unix seconds), `cost_usd` (finite non-negative), and `attributes`.
+Required fields: `event_id` (stable unique source ID within its tenant), `tenant_id`, `actor_id` (nullable; default policy denies null), `event_type`, `resource`, `occurred_at` (positive Unix seconds), `cost_usd` (finite non-negative), and `attributes`.
 
-Use stable event IDs when retrying ingestion. Duplicate IDs are rejected and do not create a second evidence record.
+Use stable event IDs when retrying ingestion. Event IDs are unique within a tenant, so separate tenants may safely use the same source ID. Duplicate IDs within one tenant are rejected and do not create a second evidence record.
 
 ## Policy behavior
 

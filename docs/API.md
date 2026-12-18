@@ -38,7 +38,7 @@ A successful response returns `accepted` and `denied` decision counts plus each 
 - `400`: malformed JSON or empty batch.
 - `401`: missing or invalid bearer token.
 - `403`: the authenticated tenant attempts to ingest or query another tenant.
-- `409`: duplicate identifier or database conflict; transaction is rolled back.
+- `409`: duplicate event ID within the authenticated tenant or database conflict; transaction is rolled back.
 - `413`: batch exceeds the limit.
 - `422`: event validation failed; no batch records are persisted.
 
@@ -50,7 +50,7 @@ Query parameters:
 - `limit`: optional, default 50, range 1–100.
 - `offset`: optional, default 0, non-negative.
 
-The authenticated tenant is always applied by the server; callers cannot override it. Each row includes the original event envelope and the recorded policy decision.
+Event IDs are unique within a tenant rather than globally, allowing independent tenants to reuse source-system IDs safely. The authenticated tenant is always applied by the server; callers cannot override it. Each row includes the original event envelope and the recorded policy decision.
 
 ## GET /v1/report
 

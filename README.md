@@ -68,7 +68,7 @@ The animations below are deterministic demonstrations of the actual processing c
 
 | Plane | Implemented behavior |
 |---|---|
-| Event boundary | Required-field validation, bounded attributes, tenant binding, atomic batches |
+| Event boundary | Required-field validation, bounded attributes, tenant binding, tenant-scoped event IDs, atomic batches |
 | Decision core | Versioned policy, explainable risk score, stable reason codes |
 | Evidence core | SQLite WAL, transactional event + decision write, SHA-256 linked records |
 | Verification | Sequence continuity, previous-hash validation, payload hash recomputation |
@@ -133,7 +133,7 @@ mkdir -p backups recovered
 ./target/release/nexus report --db nexus.db --tenant acme
 ~~~
 
-The CLI accepts one JSON event or an array of up to 10,000 events. A batch is all-or-nothing: invalid events, duplicate identifiers, or storage errors prevent partial persistence.
+The CLI accepts one JSON event or an array of up to 10,000 events. A batch is all-or-nothing: invalid events, duplicate event IDs within one tenant, or storage errors prevent partial persistence.
 
 ## Policy is explicit
 
@@ -232,7 +232,7 @@ CI checks Rust formatting, tests, strict Clippy, release compilation, the ingest
 <summary><strong>Shipped in this repository</strong></summary>
 
 - [x] Shared event envelope and bounded validation
-- [x] Tenant-bound HTTP credentials and tenant-isolated event/report access
+- [x] Tenant-bound HTTP credentials, tenant-scoped event IDs, and tenant-isolated event/report access
 - [x] Atomic batch ingestion
 - [x] Versioned policy evaluation and reason codes
 - [x] Transparent baseline risk scoring
