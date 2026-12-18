@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="620" viewBox="0 0 1440 620" fill="none">
+<defs>
+  <linearGradient id="bg" x1="90" y1="30" x2="1350" y2="610" gradientUnits="userSpaceOnUse"><stop stop-color="#080E1B"/><stop offset=".55" stop-color="#10152B"/><stop offset="1" stop-color="#090D18"/></linearGradient>
+  <linearGradient id="line" x1="250" y1="330" x2="1190" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#41D9E8"/><stop offset=".52" stop-color="#9A79FF"/><stop offset="1" stop-color="#58E0B2"/></linearGradient>
+  <linearGradient id="core" x1="550" y1="150" x2="880" y2="490" gradientUnits="userSpaceOnUse"><stop stop-color="#18294B"/><stop offset="1" stop-color="#101827"/></linearGradient>
+  <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(0 270 -470 0 730 300)" gradientUnits="userSpaceOnUse"><stop stop-color="#725BFF" stop-opacity=".25"/><stop offset="1" stop-color="#725BFF" stop-opacity="0"/></radialGradient>
+  <filter id="blur" x="350" y="-30" width="740" height="680" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="50"/></filter>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" stroke="#9AB1D4" stroke-opacity=".08"/></pattern>
+</defs>
+<rect width="1440" height="620" rx="28" fill="url(#bg)"/>
+<rect width="1440" height="620" rx="28" fill="url(#grid)"/>
+<ellipse cx="720" cy="305" rx="410" ry="260" fill="url(#glow)"/>
+<ellipse cx="720" cy="305" rx="310" ry="215" fill="#745AFF" fill-opacity=".11" filter="url(#blur)"/>
+<path d="M70 310H1370" stroke="#52627C" stroke-opacity=".25" stroke-dasharray="3 9"/>
+<path d="M230 310H1210" stroke="url(#line)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 10"/>
+<g fill="#0E1C2D" stroke="#3E7891" stroke-width="1.5">
+ <rect x="78" y="250" width="206" height="120" rx="18"/><rect x="1156" y="250" width="206" height="120" rx="18"/>
+ <rect x="350" y="250" width="180" height="120" rx="18"/><rect x="910" y="250" width="180" height="120" rx="18"/>
+</g>
+<g font-family="Inter,Arial,sans-serif">
+ <text x="106" y="284" fill="#80A1BC" font-size="12" font-weight="700" letter-spacing="2">INPUT LAYER</text>
+ <text x="106" y="322" fill="#EAF3FF" font-size="21" font-weight="700">Agents &amp; APIs</text>
+ <text x="106" y="346" fill="#7F9AB4" font-size="13">Events · actions · signals</text>
+ <text x="382" y="284" fill="#80A1BC" font-size="12" font-weight="700" letter-spacing="2">CONTROL PLANE</text>
+ <text x="382" y="322" fill="#EAF3FF" font-size="20" font-weight="700">Policy + Risk</text>
+ <text x="382" y="346" fill="#7F9AB4" font-size="13">Evaluate · explain · decide</text>
+ <text x="942" y="284" fill="#80A1BC" font-size="12" font-weight="700" letter-spacing="2">EVIDENCE PLANE</text>
+ <text x="942" y="322" fill="#EAF3FF" font-size="20" font-weight="700">Ledger + Audit</text>
+ <text x="942" y="346" fill="#7F9AB4" font-size="13">Append · verify · report</text>
+ <text x="1184" y="284" fill="#80A1BC" font-size="12" font-weight="700" letter-spacing="2">OPERATIONS</text>
+ <text x="1184" y="322" fill="#EAF3FF" font-size="21" font-weight="700">Trust layer</text>
+ <text x="1184" y="346" fill="#7F9AB4" font-size="13">Governed outcomes</text>
+</g>
+<g filter="url(#soft)">
+ <circle cx="720" cy="310" r="156" stroke="#7C6BFF" stroke-opacity=".55" stroke-width="1.5"/>
+ <circle cx="720" cy="310" r="132" stroke="#43D5E8" stroke-opacity=".32" stroke-dasharray="3 8"/>
+ <circle cx="720" cy="310" r="108" fill="url(#core)" stroke="#8D7AFF" stroke-width="2"/>
+ <circle cx="720" cy="310" r="90" stroke="#48D9D8" stroke-opacity=".3"/>
+</g>
+<g font-family="Inter,Arial,sans-serif" text-anchor="middle">
+ <text x="720" y="287" fill="#93A8C7" font-size="12" font-weight="700" letter-spacing="3">NEXUS CORE</text>
+ <text x="720" y="331" fill="#FFFFFF" font-size="38" font-weight="800" letter-spacing="1">NEXUS</text>
+ <text x="720" y="356" fill="#8DE8E1" font-size="12" font-weight="700" letter-spacing="2">INTELLIGENCE FABRIC</text>
+</g>
+<g fill="#D7F8FF" filter="url(#soft)"><circle cx="230" cy="310" r="5"/><circle cx="530" cy="310" r="5"/><circle cx="910" cy="310" r="5"/><circle cx="1210" cy="310" r="5"/></g>
+<g font-family="Inter,Arial,sans-serif">
+ <text x="78" y="90" fill="#8BE7E4" font-size="14" font-weight="700" letter-spacing="4">VANTACORE / SYSTEMS ENGINEERING</text>
+ <text x="78" y="148" fill="#F2F6FF" font-size="36" font-weight="800">Observe the event.</text>
+ <text x="78" y="193" fill="#F2F6FF" font-size="36" font-weight="800">Govern the action.</text>
+ <text x="78" y="226" fill="#93A5C1" font-size="17">Preserve the evidence.</text>
+ <text x="78" y="555" fill="#657B99" font-size="12" font-weight="700" letter-spacing="2">EVENT-DRIVEN CONTROL  /  EXPLAINABLE DECISIONS  /  VERIFIABLE HISTORY</text>
+ <text x="1360" y="555" fill="#657B99" font-size="12" text-anchor="end">RUST · SQLITE WAL · SHA-256</text>
+</g>
+</svg>
