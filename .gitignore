@@ -4,3 +4,10 @@
 *.db-wal
 .env
 .DS_Store
+
+# Local NEXUS databases, snapshots, and SQLite sidecars
+*.db
+*.db-shm
+*.db-wal
+backups/
+recovered/
