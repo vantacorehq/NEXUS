@@ -1,138 +1,100 @@
 <div align="center">
 
-# NEXUS
+<img src="assets/nexus-cover.svg" alt="NEXUS intelligence fabric: event intake, policy and risk control, evidence ledger, and trusted operational outcomes" width="100%"/>
 
-### Intelligence infrastructure for systems that act.
-
-**Observe the event. Govern the action. Preserve the evidence.**
+<br/>
 
 [![CI](https://github.com/vantacorehq/NEXUS/actions/workflows/ci.yml/badge.svg)](https://github.com/vantacorehq/NEXUS/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/Rust-2021-DEA584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![SQLite](https://img.shields.io/badge/Storage-SQLite%20WAL-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
-[![Integrity](https://img.shields.io/badge/Evidence-SHA--256-7457D9)](docs/THREAT_MODEL.md)
-[![License](https://img.shields.io/badge/License-Apache--2.0-2EA44F)](https://www.apache.org/licenses/LICENSE-2.0)
+[![Storage](https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![Integrity](https://img.shields.io/badge/Evidence-SHA--256-8B7CF6)](docs/THREAT_MODEL.md)
+[![License](https://img.shields.io/badge/License-Apache--2.0-2EA44F)](LICENSE)
 
-NEXUS is an event-driven control and evidence core for autonomous systems and business operations. It normalizes activity, evaluates explicit policy, scores explainable risk, persists decisions transactionally, and verifies a hash-linked evidence history.
+**EVENT-DRIVEN CONTROL · EXPLAINABLE DECISIONS · VERIFIABLE HISTORY**
+
+NEXUS is a Rust event-control and evidence runtime for systems that take consequential actions. It validates events, evaluates versioned policy, computes transparent risk signals, commits decisions atomically, and verifies an ordered hash-linked evidence chain.
 
 </div>
 
 ---
 
-## See the system
-
-Three animated traces illustrate concepts implemented by the current runtime. Values shown inside the animations are illustrative, not live telemetry.
+## System at a glance
 
 <table>
-  <tr>
-    <td width="33%" align="center">
-      <strong>01 / EVENT FABRIC</strong><br>
-      <a href="assets/demos/event-fabric.gif"><img src="assets/demos/event-fabric.gif" alt="Illustrative event moving through ingest, validation, policy, risk, and ledger stages" width="100%"></a>
-      <sub>Normalize → validate → decide → record</sub>
-    </td>
-    <td width="33%" align="center">
-      <strong>02 / POLICY CONTROL</strong><br>
-      <a href="assets/demos/policy-risk.gif"><img src="assets/demos/policy-risk.gif" alt="Illustrative risk signals feeding a versioned allow or deny policy decision" width="100%"></a>
-      <sub>Signals → risk → reason-coded decision</sub>
-    </td>
-    <td width="33%" align="center">
-      <strong>03 / EVIDENCE LEDGER</strong><br>
-      <a href="assets/demos/evidence-ledger.gif"><img src="assets/demos/evidence-ledger.gif" alt="Illustrative hash-linked records checked for sequence and payload integrity" width="100%"></a>
-      <sub>Append → link → recompute → verify</sub>
-    </td>
-  </tr>
+<tr>
+<td width="25%" align="center"><strong>INGEST</strong><br/><sub>Bounded event contract</sub></td>
+<td width="25%" align="center"><strong>DECIDE</strong><br/><sub>Policy + risk signals</sub></td>
+<td width="25%" align="center"><strong>RECORD</strong><br/><sub>Atomic evidence write</sub></td>
+<td width="25%" align="center"><strong>VERIFY</strong><br/><sub>Streaming chain check</sub></td>
+</tr>
 </table>
 
-<sub>Open an animation for its full-size version. Rebuild all three with <code>python tools/render_demos.py</code>.</sub>
+NEXUS makes a distinction that ordinary telemetry often loses:
 
-## The execution model
+- **Invalid input** is rejected before persistence.
+- **Valid but disallowed activity** is retained with its policy decision and reason codes.
+- **Every accepted event** is committed together with its decision and evidence record.
+- **Verification** recomputes the chain sequentially instead of trusting a stored “valid” flag.
 
-NEXUS treats an operational action as a verifiable event, not an isolated log line.
+## Visual system tour
 
-~~~mermaid
-flowchart LR
-    A["Agent / service / operator"] --> B["Normalized event"]
-    B --> C{"Schema validation"}
-    C -->|"invalid"| X["Reject request"]
-    C -->|"valid"| D["Policy evaluation"]
-    D --> E["Risk signals"]
-    E --> F["Decision + reason codes"]
-    F --> G[("Transactional store")]
-    G --> H["Hash-linked evidence"]
-    G --> I["Tenant report"]
-    H --> J["Integrity verification"]
-~~~
+The animations below are deterministic demonstrations of the actual processing concepts. Their event IDs, values, timestamps, and hash fragments are illustrative—not production telemetry.
 
-**Important distinction:** malformed input is rejected before persistence. A valid action denied by policy is still recorded with its decision and evidence. This preserves the attempted action and the reason it was blocked.
-
-## Runtime capabilities
-
-<details open>
-<summary><strong>Event and decision core</strong></summary>
-
-- Shared event envelope with explicit tenant, actor, resource, timestamp, cost, and attributes.
-- Bounded input validation and atomic batch ingestion.
-- Versioned policy evaluation with stable machine-readable reason codes.
-- Explainable baseline risk score from explicit signals.
-- Denied actions retained as evidence rather than silently discarded.
-
-</details>
-
-<details>
-<summary><strong>Evidence and storage</strong></summary>
-
-- SQLite in WAL mode for transactional persistence.
-- Event and policy decision committed together.
-- SHA-256 chain links sequence, event identity, previous hash, and payload.
-- Streaming verification checks sequence continuity and recomputes hashes row by row.
-- Schema versioning rejects databases created by a newer unsupported runtime.
-
-</details>
-
-<details>
-<summary><strong>Tenant-scoped API</strong></summary>
-
-- Distinct bearer credentials mapped to tenant IDs.
-- Constant-time credential comparison.
-- Ingestion rejects events outside the authenticated tenant.
-- Event listing and aggregate reports are tenant-scoped.
-- Request bodies and page sizes are bounded.
-
-</details>
+<table>
+<tr>
+<td width="33%" valign="top">
+<a href="assets/demos/event-fabric.gif"><img src="assets/demos/event-fabric.gif" alt="Event fabric animation" width="100%"/></a>
+<strong>01 — EVENT FABRIC</strong><br/>
+<sub>One event crosses validation, policy, risk, and persistence.</sub>
+</td>
+<td width="33%" valign="top">
+<a href="assets/demos/policy-risk.gif"><img src="assets/demos/policy-risk.gif" alt="Policy and risk animation" width="100%"/></a>
+<strong>02 — POLICY CONTROL</strong><br/>
+<sub>Signals feed a versioned, reason-coded decision.</sub>
+</td>
+<td width="33%" valign="top">
+<a href="assets/demos/evidence-ledger.gif"><img src="assets/demos/evidence-ledger.gif" alt="Evidence ledger animation" width="100%"/></a>
+<strong>03 — EVIDENCE LEDGER</strong><br/>
+<sub>Each record links to its predecessor and is recomputed.</sub>
+</td>
+</tr>
+</table>
 
 ## Architecture
 
-The current repository ships a local Rust runtime and an optional HTTP control plane. Domain adapters, distributed coordination, identity graphs, and external evidence anchoring are separate roadmap capabilities—not hidden claims about the current build.
+<img src="assets/architecture-map.svg" alt="NEXUS architecture from event boundary through decision engine, SQLite evidence store, and streaming verifier" width="100%"/>
+
+### Implemented runtime
+
+| Plane | Implemented behavior |
+|---|---|
+| Event boundary | Required-field validation, bounded attributes, tenant binding, atomic batches |
+| Decision core | Versioned policy, explainable risk score, stable reason codes |
+| Evidence core | SQLite WAL, transactional event + decision write, SHA-256 linked records |
+| Verification | Sequence continuity, previous-hash validation, payload hash recomputation |
+| Control plane | CLI and authenticated HTTP API |
+| Reporting | Tenant-scoped event pages, cost totals, denials, high-risk counts |
+
+### Request lifecycle
 
 ~~~mermaid
-flowchart TB
-  subgraph INPUT["INPUT BOUNDARY"]
-    A["CLI"] --> E["Event envelope"]
-    B["HTTP API"] --> E
-  end
-  subgraph CONTROL["DECISION CORE"]
-    E --> V["Validation"]
-    V --> P["Versioned policy"]
-    V --> R["Explainable risk"]
-    P --> D["Decision"]
-    R --> D
-  end
-  subgraph RECORD["EVIDENCE CORE"]
-    D --> T["Atomic transaction"]
-    E --> T
-    T --> DB[("SQLite WAL")]
-    DB --> L["SHA-256 evidence chain"]
-    L --> Q["Streaming verifier"]
-  end
-  DB --> REP["Tenant-scoped reports"]
+flowchart LR
+    A["CLI / HTTP client"] --> B["Event validation"]
+    B -->|invalid| X["Reject without write"]
+    B -->|valid| C["Policy + risk evaluation"]
+    C --> D["Decision with reason codes"]
+    D --> E[("SQLite transaction")]
+    E --> F["Event + decision"]
+    E --> G["Evidence record"]
+    G --> H["Streaming verifier"]
+    E --> I["Tenant report"]
 ~~~
 
-### Trust boundaries
+### Control-room direction
 
-- **Authentication is not authorization by itself.** NEXUS binds each configured bearer token to one tenant and checks that boundary during ingestion and reporting.
-- **Tamper-evident is not immutable.** A privileged attacker who can rewrite the complete database can rebuild a local hash chain. Independent signing and external chain-head anchoring are not implemented.
-- **A local API is not a hosted multi-tenant service.** TLS termination, rate limiting, credential rotation, distributed consensus, and operational key management remain deployment responsibilities or future work.
+<img src="assets/control-room-concept.svg" alt="Conceptual NEXUS control-room dashboard showing event metrics, activity chart, and recent policy decisions" width="100%"/>
 
-See [Architecture](docs/ARCHITECTURE.md), [HTTP API contract](docs/API.md), [Threat Model](docs/THREAT_MODEL.md), and [Operations](docs/OPERATIONS.md).
+<sub>This is a visual product concept, not a shipped web dashboard. The current executable interfaces are the CLI and HTTP API.</sub>
 
 ## Quick start
 
@@ -145,24 +107,24 @@ cargo build --release
 cargo test --all-targets
 ~~~
 
-Initialize the local database, ingest the included event set, verify the evidence chain, and inspect the report:
+Initialize, ingest, verify, and report:
 
 ~~~bash
 ./target/release/nexus init --db nexus.db
+
 ./target/release/nexus ingest \
   --db nexus.db \
   --file examples/events.json \
   --policy config/policy.example.json
+
 ./target/release/nexus verify --db nexus.db
 ./target/release/nexus report --db nexus.db
 ./target/release/nexus report --db nexus.db --tenant acme
 ~~~
 
-The CLI accepts one JSON object or an array of up to 10,000 events. A batch is all-or-nothing: invalid events or duplicate identifiers prevent partial persistence. Each event is bounded by explicit identifier, resource, and attribute limits.
+The CLI accepts one JSON event or an array of up to 10,000 events. A batch is all-or-nothing: invalid events, duplicate identifiers, or storage errors prevent partial persistence.
 
-## Policy in plain sight
-
-Policy is configuration, versioned with every decision:
+## Policy is explicit
 
 ~~~json
 {
@@ -177,11 +139,11 @@ Policy is configuration, versioned with every decision:
 }
 ~~~
 
-A decision carries the policy version, allow/deny outcome, risk score, and reason codes. This makes the decision inspectable after the event has passed through the runtime.
+Each decision records the policy version, allow/deny outcome, risk score, and machine-readable reason codes. The baseline risk score is transparent and rule-based; it is not a trained fraud or abuse classifier.
 
 ## HTTP control plane
 
-Start the API with a tenant-specific credential. This example configures one tenant named <code>acme</code>:
+Configure a distinct high-entropy token for each tenant. This example creates one tenant named <code>acme</code>:
 
 ~~~bash
 export ACME_NEXUS_TOKEN="$(openssl rand -hex 32)"
@@ -193,7 +155,7 @@ export NEXUS_TENANT_TOKENS="$(printf '{"acme":"%s"}' "$ACME_NEXUS_TOKEN")"
   --policy config/policy.example.json
 ~~~
 
-The service refuses to start with missing, short, or duplicate tenant credentials. Keep secrets out of source control and process logs. The default listener is loopback; remote deployments require a trusted TLS-terminating proxy and network restrictions.
+Ingest the example event set:
 
 ~~~bash
 curl -sS -X POST http://127.0.0.1:8080/v1/events \
@@ -202,79 +164,100 @@ curl -sS -X POST http://127.0.0.1:8080/v1/events \
   --data @examples/events.json
 ~~~
 
-| Route | Purpose |
-|---|---|
-| <code>GET /healthz</code> | Process liveness |
-| <code>POST /v1/events</code> | Ingest one event or an atomic batch |
-| <code>GET /v1/events?limit=50&offset=0</code> | List events for the authenticated tenant |
-| <code>GET /v1/report</code> | Tenant-scoped cost, denial, and risk aggregates |
-| <code>GET /v1/evidence/verify</code> | Verify the complete evidence chain |
+### API surface
 
-Full request/response behavior and status codes are documented in the [API contract](docs/API.md).
+| Method | Route | Purpose |
+|---|---|---|
+| <code>GET</code> | <code>/healthz</code> | Public process liveness |
+| <code>POST</code> | <code>/v1/events</code> | Atomic event or batch ingestion |
+| <code>GET</code> | <code>/v1/events?limit=50&offset=0</code> | Authenticated tenant's event page |
+| <code>GET</code> | <code>/v1/report</code> | Tenant-scoped operational aggregates |
+| <code>GET</code> | <code>/v1/evidence/verify</code> | Recompute the evidence chain |
 
-## Integrity, precisely defined
+All <code>/v1/*</code> routes require a tenant-bound bearer token. The authenticated tenant is enforced server-side; callers cannot choose another tenant for event listing or reports. Request bodies are capped at 16 MiB and API batches at 1,000 events.
 
-Each evidence record commits to its sequence number, event identifier, previous record hash, and serialized event/decision payload. Verification checks sequence continuity and recomputes each hash.
+## Evidence integrity
 
-This detects accidental corruption and edits that do not rebuild the chain. It does **not** provide a digital signature, independent timestamp authority, or protection against a privileged attacker who can rewrite the entire database. Preserve the original database during an integrity incident; do not attempt to repair evidence in place.
+Each evidence record commits to its sequence number, event ID, previous record hash, and serialized event/decision payload. Verification checks:
 
-## Measure before making claims
+1. Sequence continuity.
+2. Previous-hash linkage.
+3. Recomputed SHA-256 payload hash.
 
-Run the transactional ingestion benchmark:
+The verifier reads one row at a time and uses constant working memory with respect to ledger length. This is **tamper evidence, not immutability**: an attacker with privileged access to the complete database can rewrite the chain. Independent signatures, external chain-head anchoring, and trusted timestamps are not implemented.
+
+## Performance measurement
 
 ~~~bash
 cargo bench --bench ingestion
 NEXUS_BENCH_EVENTS=100000 cargo bench --bench ingestion
 ~~~
 
-The harness reports elapsed time and throughput only after verifying the generated evidence records. Results depend on CPU, storage, filesystem, and build configuration. Compare only controlled runs on equivalent hardware.
+The benchmark measures transactional batch ingestion and then checks every resulting evidence record with the streaming verifier. Results depend on CPU, filesystem, storage, and build configuration; compare controlled runs on equivalent hardware.
 
-## Development and verification
+## Verification
 
 ~~~bash
 cargo fmt --all -- --check
 cargo test --all-targets
 cargo clippy --all-targets --all-features -- -D warnings
 cargo build --release
-~~~
-
-CI runs formatting, tests, strict Clippy, release compilation, the ingestion benchmark, and README asset validation.
-
-To regenerate the three deterministic animations:
-
-~~~bash
+cargo bench --bench ingestion
 python -m pip install Pillow==11.3.0
 python tools/render_demos.py
 python tools/validate_readme_assets.py
 ~~~
 
-## Current scope
+CI checks Rust formatting, tests, strict Clippy, release compilation, the ingestion benchmark, and README visual assets.
 
-- [x] Shared event contract and bounded validation
+## Scope: shipped vs. next
+
+<details open>
+<summary><strong>Shipped in this repository</strong></summary>
+
+- [x] Shared event envelope and bounded validation
+- [x] Tenant-bound HTTP credentials and tenant-isolated event/report access
+- [x] Atomic batch ingestion
 - [x] Versioned policy evaluation and reason codes
-- [x] Explainable baseline risk scoring
-- [x] Transactional event and decision storage
+- [x] Transparent baseline risk scoring
+- [x] SQLite WAL persistence and schema version check
 - [x] SHA-256 hash-linked evidence ledger
-- [x] Streaming evidence verification
-- [x] Tenant-bound API credentials and tenant-scoped event/report access
-- [x] CLI, HTTP API, operational docs, and reproducible README demos
-- [ ] Independent signing and external chain-head anchoring
-- [ ] Streaming adapters with backpressure and replay
-- [ ] Identity graph and cross-domain correlation
-- [ ] Domain integrations for agent operations, commerce, and social integrity
-- [ ] Production deployment controls: rate limiting, key rotation, and managed secrets
+- [x] Streaming integrity verification
+- [x] CLI, HTTP API, operational docs, and reproducible animated demos
 
-Items not checked above are not implemented functionality.
+</details>
+
+<details>
+<summary><strong>Not yet shipped</strong></summary>
+
+- [ ] Independently signed checkpoints and external chain-head anchoring
+- [ ] Distributed ingestion, durable replay, and backpressure
+- [ ] Identity graph and cross-domain correlation
+- [ ] Production adapters for agent runtimes, commerce, and social platforms
+- [ ] Token rotation, rate limiting, managed secrets, and deployment automation
+- [ ] A browser-based operational dashboard
+
+</details>
+
+These boundaries are intentional: roadmap items are not represented as working features.
+
+## Engineering notes
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [HTTP API contract](docs/API.md)
+- [Threat model](docs/THREAT_MODEL.md)
+- [Operations and recovery](docs/OPERATIONS.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 <div align="center">
 
-**NEXUS / VantaCore**  
-*Make actions governable. Make decisions explainable. Make evidence verifiable.*
+**VANTACORE / NEXUS**
 
-[Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Threat Model](docs/THREAT_MODEL.md) · [Contributing](CONTRIBUTING.md)
+*Make actions governable. Make decisions explainable. Make evidence verifiable.*
 
 </div>
 
 ## License
 
-Apache-2.0. See the [license text](https://www.apache.org/licenses/LICENSE-2.0).
+Apache-2.0. See [LICENSE](LICENSE).
