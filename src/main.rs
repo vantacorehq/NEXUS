@@ -83,7 +83,7 @@ async fn main() -> Result<()> {
                 None => store.totals()?,
             };
             println!("NEXUS operational report");
-            if let Some(id) = tenant { println!("Tenant: {id}"); }
+            if let Some(id) = tenant.as_deref() { println!("Tenant: {id}"); }
             println!("Events: {events}");
             println!("Attributed cost: USD {cost:.4}");
             println!("Policy denials: {denied}");
