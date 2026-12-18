@@ -68,17 +68,28 @@ impl Store {
     /// Create a consistent, standalone SQLite snapshot and verify it before returning.
     pub fn backup_to(&self, destination: &Path) -> anyhow::Result<(i64, Option<String>)> {
         ensure_destination_available(destination)?;
-        let destination_text = destination.to_str()
-            .ok_or_else(|| anyhow::anyhow!("backup path must be valid UTF-8"))?;
-        self.conn.execute("VACUUM INTO ?1", [destination_text])
-            .with_context(|| format!("creating SQLite snapshot at {}", destination.display()))?;
-        match verify_database_file(destination) {
-            Ok(result) => Ok(result),
-            Err(error) => {
-                let _ = fs::remove_file(destination);
-                Err(error.context("new backup failed integrity or evidence verification"))
-            }
-        }
+        let parent = destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let name = destination.file_name()
+            .ok_or_else(|| anyhow::anyhow!("backup destination must include a file name"))?;
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?.as_nanos();
+        let temporary = parent.join(format!(".{}.backup-{}-{nonce}.tmp", name.to_string_lossy()));
+        ensure_destination_available(&temporary)?;
+        let temporary_text = temporary.to_str()
+            .ok_or_else(|| anyhow::anyhow!("temporary backup path must be valid UTF-8"))?;
+        let result = (|| -> anyhow::Result<(i64, Option<String>)> {
+            self.conn.execute("VACUUM INTO ?1", [temporary_text])
+                .with_context(|| format!("creating SQLite snapshot for {}", destination.display()))?;
+            let verification = verify_database_file(&temporary)
+                .context("new backup failed SQLite integrity or evidence verification")?;
+            // A same-directory hard link publishes the verified file atomically and
+            // fails rather than replacing a destination created by another process.
+            fs::hard_link(&temporary, destination)
+                .with_context(|| format!("publishing backup without overwriting {}", destination.display()))?;
+            Ok(verification)
+        })();
+        let _ = fs::remove_file(&temporary);
+        result
     }
 
     /// Restore a verified standalone snapshot into a new database path.
@@ -110,8 +121,8 @@ impl Store {
             drop(output);
             let verification = verify_database_file(&temporary)
                 .context("copied restore image failed verification")?;
-            fs::rename(&temporary, &canonical_destination)
-                .with_context(|| format!("publishing restored database at {}", canonical_destination.display()))?;
+            fs::hard_link(&temporary, &canonical_destination)
+                .with_context(|| format!("publishing restored database without overwriting {}", canonical_destination.display()))?;
             Ok(verification)
         })();
         if result.is_err() {
