@@ -7,7 +7,7 @@ pub fn score(event: &Event) -> u8 {
     if event.actor_id.as_deref().unwrap_or("").trim().is_empty() { score += 20; }
     if event.cost_usd > 100.0 { score += 15; }
     if event.cost_usd > 1_000.0 { score += 15; }
-    if event.attributes.get("provenance_verified").and_then(serde_json::Value::as_bool) == Some(false) { score += 30; }
+    if event.attributes.get("provenance_verified").and_then(serde_json::Value::as_bool) != Some(true) { score += 30; }
     if event.attributes.get("source").and_then(serde_json::Value::as_str).is_none() { score += 10; }
     score.min(100) as u8
 }
@@ -25,6 +25,13 @@ mod tests {
 
     #[test]
     fn clean_event_has_zero_risk() { assert_eq!(score(&event()), 0); }
+
+    #[test]
+    fn missing_provenance_is_treated_as_unverified() {
+        let mut e = event();
+        e.attributes.remove("provenance_verified");
+        assert_eq!(score(&e), 30);
+    }
 
     #[test]
     fn missing_actor_and_unverified_source_raise_risk() {
