@@ -10,7 +10,8 @@ from urllib.parse import unquote, urlsplit
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-README = ROOT / "README.md"\nDASHBOARD = ROOT / "web" / "dashboard.html"
+README = ROOT / "README.md"
+DASHBOARD = ROOT / "web" / "dashboard.html"
 EXPECTED_SVGS = {
     "assets/nexus-cover.svg",
     "assets/architecture-map.svg",
@@ -29,7 +30,18 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    markdown = README.read_text(encoding="utf-8")\n    if not DASHBOARD.is_file():\n        fail("missing functional Control Room: web/dashboard.html")\n    dashboard = DASHBOARD.read_text(encoding="utf-8")\n    for endpoint in ("/v1/report", "/v1/events", "/v1/evidence/verify"):\n        if endpoint not in dashboard:\n            fail(f"Control Room does not reference required API endpoint: {endpoint}")\n    if "sessionStorage" not in dashboard or "Authorization" not in dashboard:\n        fail("Control Room must use tab-scoped token storage and bearer authentication")\n    if re.search(r"<script\\b[^>]*\\bsrc=", dashboard, re.IGNORECASE):\n        fail("Control Room must not load third-party scripts")\n    print(f"OK web/dashboard.html: functional API surface, {len(dashboard):,} bytes")
+    markdown = README.read_text(encoding="utf-8")
+    if not DASHBOARD.is_file():
+        fail("missing functional Control Room: web/dashboard.html")
+    dashboard = DASHBOARD.read_text(encoding="utf-8")
+    for endpoint in ("/v1/report", "/v1/events", "/v1/evidence/verify"):
+        if endpoint not in dashboard:
+            fail(f"Control Room does not reference required API endpoint: {endpoint}")
+    if "sessionStorage" not in dashboard or "Authorization" not in dashboard:
+        fail("Control Room must use tab-scoped token storage and bearer authentication")
+    if re.search(r"<script\b[^>]*\bsrc=", dashboard, re.IGNORECASE):
+        fail("Control Room must not load third-party scripts")
+    print(f"OK web/dashboard.html: functional API surface, {len(dashboard):,} bytes")
     references = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", markdown)
     markdown_links = re.findall(r"(?<!!)\[[^\]]+\]\(([^)]+)\)", markdown)
     html_sources = re.findall(r"<img\b[^>]*?src=[\"']([^\"']+)[\"']", markdown, re.IGNORECASE)
