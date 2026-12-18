@@ -88,7 +88,7 @@ async fn main() -> Result<()> {
             println!("Attributed cost: USD {cost:.4}");
             println!("Policy denials: {denied}");
             println!("High-risk events: {high_risk}");
-            println!("Evidence records: {}", store.evidence()?.len());
+            println!("Evidence records: {}", store.evidence_count()?);
         }
         Command::Serve { db, bind, policy } => {
             api::serve(&db, &bind, load_policy(policy)?).await?;
