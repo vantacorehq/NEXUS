@@ -34,7 +34,8 @@ fn main() -> anyhow::Result<()> {
     let hashes = store.ingest_batch(&batch)?;
     let elapsed = started.elapsed();
     anyhow::ensure!(hashes.len() == count, "not every event received an evidence hash");
-    nexus::ledger::verify(&store.evidence()?)?;
+    let (verified_records, _) = store.verify_evidence_chain()?;
+    anyhow::ensure!(verified_records == count as i64, "streaming verifier checked {verified_records} records, expected {count}");
 
     let seconds = elapsed.as_secs_f64();
     println!("NEXUS local ingestion benchmark");
