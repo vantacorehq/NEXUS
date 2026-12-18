@@ -183,6 +183,8 @@ curl -sS -X POST http://127.0.0.1:8080/v1/events \
 
 All <code>/v1/*</code> routes require a tenant-bound bearer token. The authenticated tenant is enforced server-side; callers cannot choose another tenant for event listing or reports. Request bodies are capped at 16 MiB and API batches at 1,000 events.
 
+After starting the server, open `http://127.0.0.1:8080/` to use the Control Room. Enter the same tenant token configured in `NEXUS_TENANT_TOKENS`; the dashboard calls the API on the same origin.
+
 ## Evidence integrity
 
 Each evidence record commits to its sequence number, event ID, previous record hash, and serialized event/decision payload. Verification checks:
