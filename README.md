@@ -154,7 +154,7 @@ Each decision records the policy version, allow/deny outcome, risk score, and ma
 
 ## HTTP control plane
 
-Configure a distinct high-entropy token for each tenant. This example creates one tenant named <code>acme</code>:
+Configure a distinct high-entropy token for each tenant. The API applies a per-tenant sliding-window limit of 600 authenticated requests per minute by default; set `NEXUS_RATE_LIMIT_PER_MINUTE` to change it. This in-process limiter is not a distributed quota service. This example creates one tenant named <code>acme</code>:
 
 ~~~bash
 export ACME_NEXUS_TOKEN="$(openssl rand -hex 32)"
@@ -186,7 +186,7 @@ curl -sS -X POST http://127.0.0.1:8080/v1/events \
 | <code>GET</code> | <code>/v1/report</code> | Tenant-scoped operational aggregates |
 | <code>GET</code> | <code>/v1/evidence/verify</code> | Recompute the evidence chain |
 
-All <code>/v1/*</code> routes require a tenant-bound bearer token. The authenticated tenant is enforced server-side; callers cannot choose another tenant for event listing or reports. Evidence verification checks the shared chain but returns only the authenticated tenant's record count, not global chain metadata. Request bodies are capped at 16 MiB and API batches at 1,000 events.
+All <code>/v1/*</code> routes require a tenant-bound bearer token and are subject to a per-tenant request limit (default 600 per minute; HTTP `429` includes `Retry-After`). The authenticated tenant is enforced server-side; callers cannot choose another tenant for event listing or reports. Evidence verification checks the shared chain but returns only the authenticated tenant's record count, not global chain metadata. Request bodies are capped at 16 MiB and API batches at 1,000 events.
 
 After starting the server, open `http://127.0.0.1:8080/` to use the Control Room. Enter the same tenant token configured in `NEXUS_TENANT_TOKENS`; the dashboard calls the API on the same origin.
 
@@ -232,7 +232,7 @@ CI checks Rust formatting, tests, strict Clippy, release compilation, the ingest
 <summary><strong>Shipped in this repository</strong></summary>
 
 - [x] Shared event envelope and bounded validation
-- [x] Tenant-bound HTTP credentials, tenant-scoped event IDs, and tenant-isolated event/report access
+- [x] Tenant-bound HTTP credentials, tenant-scoped event IDs, tenant-isolated event/report access, and per-tenant API rate limiting
 - [x] Atomic batch ingestion
 - [x] Versioned policy evaluation and reason codes
 - [x] Transparent baseline risk scoring

@@ -12,7 +12,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashMap, env, sync::{Arc, Mutex}};
+use std::{collections::{HashMap, VecDeque}, env, sync::{Arc, Mutex}, time::{Duration, Instant}};
 use subtle::ConstantTimeEq;
 use tokio::net::TcpListener;
 
@@ -23,6 +23,37 @@ struct ApiState {
     store: Arc<Mutex<Store>>,
     policy: Arc<Policy>,
     tenant_tokens: Arc<HashMap<String, String>>,
+    rate_limiter: Arc<TenantRateLimiter>,
+}
+
+struct TenantRateLimiter {
+    limit: usize,
+    window: Duration,
+    requests: Mutex<HashMap<String, VecDeque<Instant>>>,
+}
+
+impl TenantRateLimiter {
+    fn new(limit: usize, window: Duration) -> Self {
+        Self { limit, window, requests: Mutex::new(HashMap::new()) }
+    }
+
+    fn check(&self, tenant: &str) -> Result<(), u64> {
+        let now = Instant::now();
+        let Ok(mut requests) = self.requests.lock() else {
+            return Err(self.window.as_secs().max(1));
+        };
+        let queue = requests.entry(tenant.to_owned()).or_default();
+        while queue.front().is_some_and(|instant| now.saturating_duration_since(*instant) >= self.window) {
+            queue.pop_front();
+        }
+        if queue.len() >= self.limit {
+            let oldest = queue.front().copied().unwrap_or(now);
+            let remaining = self.window.saturating_sub(now.saturating_duration_since(oldest));
+            return Err(remaining.as_secs().max(1));
+        }
+        queue.push_back(now);
+        Ok(())
+    }
 }
 
 #[derive(Clone)]
@@ -98,10 +129,16 @@ pub async fn serve(db: &str, bind: &str, policy: Policy) -> anyhow::Result<()> {
         anyhow::ensure!(token.len() >= 32, "bearer token for tenant {tenant} must contain at least 32 bytes");
         anyhow::ensure!(unique_tokens.insert(token), "each tenant must have a distinct bearer token");
     }
+    let rate_limit = env::var("NEXUS_RATE_LIMIT_PER_MINUTE")
+        .unwrap_or_else(|_| "600".to_string())
+        .parse::<usize>()
+        .context("NEXUS_RATE_LIMIT_PER_MINUTE must be a positive integer")?;
+    anyhow::ensure!((1..=100_000).contains(&rate_limit), "NEXUS_RATE_LIMIT_PER_MINUTE must be in 1..=100000");
     let state = ApiState {
         store: Arc::new(Mutex::new(Store::open(db)?)),
         policy: Arc::new(policy),
         tenant_tokens: Arc::new(tenant_tokens),
+        rate_limiter: Arc::new(TenantRateLimiter::new(rate_limit, Duration::from_secs(60))),
     };
     let app = router(state);
     let listener = TcpListener::bind(bind).await?;
@@ -159,6 +196,13 @@ async fn authenticate(
     let Some(tenant) = authenticated_tenant else {
         return (StatusCode::UNAUTHORIZED, "missing or invalid bearer token").into_response();
     };
+    if let Err(retry_after) = state.rate_limiter.check(&tenant) {
+        let mut response = (StatusCode::TOO_MANY_REQUESTS, "tenant request rate limit exceeded").into_response();
+        if let Ok(value) = HeaderValue::from_str(&retry_after.to_string()) {
+            response.headers_mut().insert("retry-after", value);
+        }
+        return response;
+    }
     request.extensions_mut().insert(AuthenticatedTenant(tenant));
     next.run(request).await
 }
@@ -289,12 +333,27 @@ mod tests {
     use serde_json::json;
     use tower::ServiceExt;
 
+    #[test]
+    fn tenant_rate_limiter_isolated_and_refills_after_window() {
+        let limiter = TenantRateLimiter::new(1, Duration::from_millis(10));
+        assert!(limiter.check("tenant-a").is_ok());
+        assert!(limiter.check("tenant-a").is_err());
+        assert!(limiter.check("tenant-b").is_ok());
+        std::thread::sleep(Duration::from_millis(15));
+        assert!(limiter.check("tenant-a").is_ok());
+    }
+
     fn test_router() -> (Router, Arc<Mutex<Store>>) {
+        test_router_with_limit(10_000)
+    }
+
+    fn test_router_with_limit(limit: usize) -> (Router, Arc<Mutex<Store>>) {
         let store = Arc::new(Mutex::new(Store::open(":memory:").unwrap()));
         let state = ApiState {
             store: store.clone(),
             policy: Arc::new(Policy::default()),
             tenant_tokens: Arc::new(HashMap::from([("tenant-a".to_string(), "t".repeat(40))])),
+            rate_limiter: Arc::new(TenantRateLimiter::new(limit, Duration::from_secs(60))),
         };
         (router(state), store)
     }
@@ -356,6 +415,20 @@ mod tests {
             Request::builder().uri("/healthz").body(Body::empty()).unwrap()
         ).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn authenticated_tenant_requests_are_rate_limited() {
+        let (app, _) = test_router_with_limit(1);
+        let first = app.clone().oneshot(authorized_request(
+            Method::GET, "/v1/report", json!({})
+        )).await.unwrap();
+        assert_eq!(first.status(), StatusCode::OK);
+        let second = app.oneshot(authorized_request(
+            Method::GET, "/v1/report", json!({})
+        )).await.unwrap();
+        assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(second.headers().contains_key("retry-after"));
     }
 
     #[tokio::test]

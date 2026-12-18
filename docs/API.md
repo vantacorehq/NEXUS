@@ -8,7 +8,7 @@ All `/v1/*` routes require:
 Authorization: Bearer <tenant-specific-token>
 ```
 
-The server requires `NEXUS_TENANT_TOKENS` to contain a JSON object mapping tenant IDs to distinct bearer tokens of at least 32 bytes. Tokens are compared in constant time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
+The server requires `NEXUS_TENANT_TOKENS` to contain a JSON object mapping tenant IDs to distinct bearer tokens of at least 32 bytes. Tokens are compared in constant time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes. Authenticated tenant requests are limited by a per-process sliding window, defaulting to 600 requests per tenant per 60 seconds; configure `NEXUS_RATE_LIMIT_PER_MINUTE` at startup. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
 
 ## Browser Control Room
 
@@ -41,6 +41,7 @@ A successful response returns `accepted` and `denied` decision counts plus each 
 - `409`: duplicate event ID within the authenticated tenant or database conflict; transaction is rolled back.
 - `413`: batch exceeds the limit.
 - `422`: event validation failed; no batch records are persisted.
+- `429`: the authenticated tenant exceeded its configured request window; `Retry-After` indicates when capacity is expected to return.
 
 ## GET /v1/events
 
@@ -62,4 +63,4 @@ Recomputes the full shared chain and returns `valid` plus the authenticated tena
 
 ## Deployment boundary
 
-The API implements tenant-bound bearer credentials and enforces tenant scope for event ingestion, event listing, and reports. It does not implement user identity beyond the configured token, token rotation, rate limiting, TLS termination, or distributed consensus. Evidence verification checks the database-wide ordered chain internally but exposes only the authenticated tenant's evidence-record count; it does not return global chain metadata or event payloads. Keep the listener on loopback unless deployed behind a trusted TLS proxy with network restrictions. Do not expose the service directly to the public internet.
+The API implements tenant-bound bearer credentials and enforces tenant scope for event ingestion, event listing, and reports. It does not implement user identity beyond the configured token, token rotation, distributed rate limiting, TLS termination, or distributed consensus. The built-in per-tenant limiter is process-local and does not coordinate quotas across replicas. Evidence verification checks the database-wide ordered chain internally but exposes only the authenticated tenant's evidence-record count; it does not return global chain metadata or event payloads. Keep the listener on loopback unless deployed behind a trusted TLS proxy with network restrictions. Do not expose the service directly to the public internet.

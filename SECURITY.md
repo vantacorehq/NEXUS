@@ -14,4 +14,4 @@ Do not disclose suspected vulnerabilities in public issues. Use GitHub's private
 
 ## Scope
 
-The current API maps distinct bearer tokens to tenant IDs and enforces tenant scope for event ingestion, event listing, and reporting. It does not provide per-user identity, token rotation, TLS termination, or rate limiting. Do not treat it as a complete internet-facing security boundary.
+The current API maps distinct bearer tokens to tenant IDs and enforces tenant scope for event ingestion, event listing, and reporting. It includes a process-local per-tenant sliding-window limit (default 600 requests/minute), but does not provide per-user identity, automated token rotation, TLS termination, or distributed rate limiting. Do not treat it as a complete internet-facing security boundary.

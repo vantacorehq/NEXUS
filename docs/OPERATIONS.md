@@ -34,6 +34,8 @@ Event attributes are limited to 64 KiB after JSON serialization. Identifiers and
 
 ## HTTP API limits and identity boundary
 
+Authenticated requests are rate-limited per tenant with a sliding 60-second window. The default is 600 requests per tenant per minute; set `NEXUS_RATE_LIMIT_PER_MINUTE` to an integer from 1 to 100000 before startup. Exceeding the limit returns HTTP `429` with `Retry-After`. This limiter is process-local; multi-replica deployments need an external shared quota service or gateway policy.
+
 The HTTP API accepts request bodies up to 16 MiB and batches up to 1,000 events. Each event's attributes remain limited to 64 KiB. Tokens are loaded from `NEXUS_TENANT_TOKENS`, a JSON object mapping each tenant ID to a distinct high-entropy bearer token of at least 32 bytes. Comparison is constant-time. Ingestion rejects events whose `tenant_id` differs from the authenticated tenant; reports are always scoped to that tenant, and cross-tenant queries return `403`.
 
 ## Evidence verification cost
