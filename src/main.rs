@@ -88,7 +88,11 @@ async fn main() -> Result<()> {
             println!("Attributed cost: USD {cost:.4}");
             println!("Policy denials: {denied}");
             println!("High-risk events: {high_risk}");
-            println!("Evidence records: {}", store.evidence_count()?);
+            let evidence_records = match tenant.as_deref() {
+                Some(id) => store.evidence_count_for_tenant(id)?,
+                None => store.evidence_count()?,
+            };
+            println!("Evidence records: {evidence_records}");
         }
         Command::Serve { db, bind, policy } => {
             api::serve(&db, &bind, load_policy(policy)?).await?;
