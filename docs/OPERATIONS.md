@@ -14,9 +14,13 @@ Use stable event IDs when retrying ingestion. Duplicate IDs are rejected and do 
 
 Policy denials are stored rather than discarded. The CLI reports ALLOW or DENY, while reports count denials and high-risk events. Configure thresholds in JSON and keep policy changes under version control.
 
-## Recovery
+## Backup and recovery
 
-After restoring a database, run `nexus verify` before using its evidence as an audit source. A failed verification is an integrity incident; preserve the database copy and investigate rather than rewriting records.
+Create a consistent standalone SQLite snapshot with `nexus backup --db nexus.db --to backups/nexus-2026-12-18.db`. The command uses SQLite's online `VACUUM INTO` snapshot operation, checks SQLite page integrity, and recomputes the full evidence chain before reporting success. It refuses to overwrite an existing destination.
+
+Restore only into a new path with `nexus restore --from backups/nexus-2026-12-18.db --to recovered/nexus.db`. Restore validates the source, copies it to a temporary file, validates the copied database and evidence chain again, then atomically publishes the destination. Existing destinations are never overwritten. After restoration, run `nexus verify --db recovered/nexus.db` before using the database as an audit source.
+
+A backup is a point-in-time database snapshot, not an independently signed archive. Protect it with the same access controls as the source database. A failed verification is an integrity incident; preserve the original and investigate rather than rewriting records.
 
 
 ## Atomic batches and tenant reports
