@@ -86,7 +86,12 @@ impl Store {
         let mut ids = std::collections::HashSet::with_capacity(batch.len());
         for (event, _) in batch {
             event.validate()?;
-            anyhow::ensure!(ids.insert(event.event_id.as_str()), "duplicate event_id inside batch: {}", event.event_id);
+            anyhow::ensure!(
+                ids.insert((event.tenant_id.as_str(), event.event_id.as_str())),
+                "duplicate event_id inside batch for tenant {}: {}",
+                event.tenant_id,
+                event.event_id
+            );
         }
         let tx = self.conn.transaction()?;
         let mut hashes = Vec::with_capacity(batch.len());
@@ -434,6 +439,21 @@ mod tests {
         assert_eq!(migrated.verify_evidence_chain().unwrap().0, 1);
         let version: i64 = migrated.conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
         assert_eq!(version, 2);
+    }
+
+    #[test]
+    fn batch_allows_the_same_source_id_for_distinct_tenants() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        let alpha = sample("shared-batch-id", "alpha");
+        let beta = sample("shared-batch-id", "beta");
+        let result = store.ingest_batch(&[
+            (alpha.clone(), policy.evaluate(&alpha)),
+            (beta.clone(), policy.evaluate(&beta)),
+        ]);
+        assert_eq!(result.unwrap().len(), 2);
+        assert_eq!(store.event_count().unwrap(), 2);
+        assert_eq!(store.verify_evidence_chain().unwrap().0, 2);
     }
 
     #[test]
