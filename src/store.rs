@@ -73,7 +73,7 @@ impl Store {
             .ok_or_else(|| anyhow::anyhow!("backup destination must include a file name"))?;
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?.as_nanos();
-        let temporary = parent.join(format!(".{}.backup-{}-{nonce}.tmp", name.to_string_lossy()));
+        let temporary = parent.join(format!(".{}.backup-{}-{nonce}.tmp", name.to_string_lossy(), std::process::id()));
         ensure_destination_available(&temporary)?;
         let temporary_text = temporary.to_str()
             .ok_or_else(|| anyhow::anyhow!("temporary backup path must be valid UTF-8"))?;
