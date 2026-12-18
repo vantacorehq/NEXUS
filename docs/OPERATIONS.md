@@ -14,6 +14,10 @@ Use stable event IDs when retrying ingestion. Event IDs are unique within a tena
 
 Policy denials are stored rather than discarded. The CLI reports ALLOW or DENY, while reports count denials and high-risk events. Configure thresholds in JSON and keep policy changes under version control.
 
+## Container deployment
+
+The repository ships a non-root Docker image and a hardened Compose service. Compose mounts the tenant-token JSON as a container secret, persists `/var/lib/nexus` in a named volume, binds host access to `127.0.0.1:8080`, drops Linux capabilities, and uses a read-only root filesystem. Use a trusted TLS reverse proxy for remote clients. The token secret file must be readable by the container process and protected on the host.
+
 ## Signed evidence checkpoints
 
 Generate a 32-byte Ed25519 private seed on a trusted administrative system with `openssl rand -hex 32`. Supply it through `NEXUS_CHECKPOINT_PRIVATE_KEY` only to the process creating checkpoints. Run `nexus checkpoint --db nexus.db --to checkpoints/chain-head.json`; the CLI verifies the chain, signs its sequence and head, writes a new file with restrictive Unix permissions, and refuses to overwrite an existing checkpoint.
@@ -44,7 +48,7 @@ Event attributes are limited to 64 KiB after JSON serialization. Identifiers and
 
 Authenticated requests are rate-limited per tenant with a sliding 60-second window. The default is 600 requests per tenant per minute; set `NEXUS_RATE_LIMIT_PER_MINUTE` to an integer from 1 to 100000 before startup. Exceeding the limit returns HTTP `429` with `Retry-After`. This limiter is process-local; multi-replica deployments need an external shared quota service or gateway policy.
 
-The HTTP API accepts request bodies up to 16 MiB and batches up to 1,000 events. Each event's attributes remain limited to 64 KiB. Tokens are loaded from `NEXUS_TENANT_TOKENS`, a JSON object mapping each tenant ID to a distinct high-entropy bearer token of at least 32 bytes. Comparison is constant-time. Ingestion rejects events whose `tenant_id` differs from the authenticated tenant; reports are always scoped to that tenant, and cross-tenant queries return `403`.
+The HTTP API accepts request bodies up to 16 MiB and batches up to 1,000 events. Each event's attributes remain limited to 64 KiB. Tokens are loaded from `NEXUS_TENANT_TOKENS_FILE` (preferred for mounted secret files) or `NEXUS_TENANT_TOKENS`, a JSON object mapping each tenant ID to a distinct high-entropy bearer token of at least 32 bytes. File-based configuration takes precedence when both are set. Comparison is constant-time. Ingestion rejects events whose `tenant_id` differs from the authenticated tenant; reports are always scoped to that tenant, and cross-tenant queries return `403`.
 
 ## Evidence verification cost
 

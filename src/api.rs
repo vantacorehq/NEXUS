@@ -117,11 +117,22 @@ struct ReportQuery {
     tenant: Option<String>,
 }
 
-pub async fn serve(db: &str, bind: &str, policy: Policy) -> anyhow::Result<()> {
-    let raw_tokens = env::var("NEXUS_TENANT_TOKENS")
-        .map_err(|_| anyhow::anyhow!("NEXUS_TENANT_TOKENS is required; provide a JSON object mapping tenant IDs to high-entropy bearer tokens"))?;
-    let tenant_tokens: HashMap<String, String> = serde_json::from_str(&raw_tokens)
-        .context("NEXUS_TENANT_TOKENS must be a JSON object of tenant IDs to bearer tokens")?;
+fn load_tenant_tokens() -> anyhow::Result<HashMap<String, String>> {
+    let raw_tokens = match env::var("NEXUS_TENANT_TOKENS_FILE") {
+        Ok(path) => std::fs::read_to_string(&path)
+            .with_context(|| format!("reading tenant token secret file {path}"))?,
+        Err(env::VarError::NotPresent) => env::var("NEXUS_TENANT_TOKENS")
+            .map_err(|_| anyhow::anyhow!(
+                "set NEXUS_TENANT_TOKENS_FILE or NEXUS_TENANT_TOKENS with a tenant-to-token JSON object"
+            ))?,
+        Err(error) => return Err(error.into()),
+    };
+    parse_tenant_tokens(&raw_tokens)
+}
+
+fn parse_tenant_tokens(raw_tokens: &str) -> anyhow::Result<HashMap<String, String>> {
+    let tenant_tokens: HashMap<String, String> = serde_json::from_str(raw_tokens)
+        .context("tenant token configuration must be a JSON object of tenant IDs to bearer tokens")?;
     anyhow::ensure!(!tenant_tokens.is_empty(), "at least one tenant token must be configured");
     let mut unique_tokens = std::collections::HashSet::new();
     for (tenant, token) in &tenant_tokens {
@@ -129,6 +140,11 @@ pub async fn serve(db: &str, bind: &str, policy: Policy) -> anyhow::Result<()> {
         anyhow::ensure!(token.len() >= 32, "bearer token for tenant {tenant} must contain at least 32 bytes");
         anyhow::ensure!(unique_tokens.insert(token), "each tenant must have a distinct bearer token");
     }
+    Ok(tenant_tokens)
+}
+
+pub async fn serve(db: &str, bind: &str, policy: Policy) -> anyhow::Result<()> {
+    let tenant_tokens = load_tenant_tokens()?;
     let rate_limit = env::var("NEXUS_RATE_LIMIT_PER_MINUTE")
         .unwrap_or_else(|_| "600".to_string())
         .parse::<usize>()
@@ -333,6 +349,16 @@ mod tests {
     use axum::{body::to_bytes, http::{header, Method}};
     use serde_json::json;
     use tower::ServiceExt;
+
+    #[test]
+    fn tenant_token_configuration_requires_unique_high_entropy_values() {
+        let valid = format!(r#"{{"alpha":"{}","beta":"{}"}}"#, "a".repeat(40), "b".repeat(40));
+        assert_eq!(parse_tenant_tokens(&valid).unwrap().len(), 2);
+        let duplicate = format!(r#"{{"alpha":"{}","beta":"{}"}}"#, "a".repeat(40), "a".repeat(40));
+        assert!(parse_tenant_tokens(&duplicate).is_err());
+        assert!(parse_tenant_tokens(r#"{"alpha":"short"}"#).is_err());
+        assert!(parse_tenant_tokens("{}").is_err());
+    }
 
     #[test]
     fn tenant_rate_limiter_isolated_and_refills_after_window() {

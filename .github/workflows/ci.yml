@@ -45,3 +45,11 @@ jobs:
         run: cargo build --release
       - name: Run ingestion benchmark
         run: cargo bench --bench ingestion
+
+  container:
+    name: Container image build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build runtime image
+        run: docker build --tag nexus:ci .

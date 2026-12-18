@@ -209,6 +209,20 @@ NEXUS_BENCH_EVENTS=100000 cargo bench --bench ingestion
 
 The benchmark measures transactional batch ingestion and then checks every resulting evidence record with the streaming verifier. Results depend on CPU, filesystem, storage, and build configuration; compare controlled runs on equivalent hardware.
 
+## Container deployment
+
+NEXUS includes a non-root Docker image and a hardened Compose service. Create a tenant-token JSON file outside the repository:
+
+~~~bash
+printf '{"acme":"%s"}' "$(openssl rand -hex 32)" > tenant-tokens.json
+chmod 600 tenant-tokens.json
+export NEXUS_TENANT_TOKENS_FILE_SOURCE="$PWD/tenant-tokens.json"
+docker compose up --build -d
+docker compose logs -f nexus
+~~~
+
+Compose mounts the token map as a container secret, keeps SQLite in a named volume, binds the API to loopback, drops Linux capabilities, enables a read-only root filesystem, and adds a health check. Put a trusted TLS reverse proxy in front before allowing remote clients. Stop the service with `docker compose down`; the named database volume is retained unless explicitly removed.
+
 ## Signed evidence checkpoints
 
 Create an Ed25519 trust anchor for the evidence chain. Generate a 32-byte private seed outside source control and protect it as a signing secret:

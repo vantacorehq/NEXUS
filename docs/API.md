@@ -8,7 +8,7 @@ All `/v1/*` routes require:
 Authorization: Bearer <tenant-specific-token>
 ```
 
-The server requires `NEXUS_TENANT_TOKENS` to contain a JSON object mapping tenant IDs to distinct bearer tokens of at least 32 bytes. Tokens are compared in constant time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes. Authenticated tenant requests are limited by a per-process sliding window, defaulting to 600 requests per tenant per 60 seconds; configure `NEXUS_RATE_LIMIT_PER_MINUTE` at startup. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
+The server accepts `NEXUS_TENANT_TOKENS_FILE` (preferred for mounted secrets) or `NEXUS_TENANT_TOKENS`, containing a JSON object mapping tenant IDs to distinct bearer tokens of at least 32 bytes. The file setting takes precedence when both are configured. Tokens are compared in constant time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes. Authenticated tenant requests are limited by a per-process sliding window, defaulting to 600 requests per tenant per 60 seconds; configure `NEXUS_RATE_LIMIT_PER_MINUTE` at startup. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
 
 ## Browser Control Room
 
