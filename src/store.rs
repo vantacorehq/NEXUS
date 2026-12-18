@@ -108,6 +108,15 @@ impl Store {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM evidence", [], |row| row.get(0))?)
     }
 
+    /// Count evidence records belonging to one tenant without exposing global ledger volume.
+    pub fn evidence_count_for_tenant(&self, tenant_id: &str) -> anyhow::Result<i64> {
+        anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM evidence e INNER JOIN events v ON v.event_id=e.event_id WHERE v.tenant_id=?1",
+            [tenant_id], |row| row.get(0)
+        )?)
+    }
+
     /// Verify the chain one row at a time, keeping memory usage constant.
     pub fn verify_evidence_chain(&self) -> anyhow::Result<(i64, Option<String>)> {
         let mut statement = self.conn.prepare(
