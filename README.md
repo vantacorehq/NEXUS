@@ -278,7 +278,7 @@ CI checks Rust formatting, tests, strict Clippy, release compilation, the ingest
 - [x] Streaming integrity verification
 - [x] Ed25519-signed chain-head checkpoints and rollback verification
 - [x] Verified online backup and non-destructive restore
-- [x] CLI, authenticated HTTP API, browser Control Room, operational docs, and reproducible animated demos
+- [x] CLI, authenticated HTTP API, browser Control Room, hardened Docker/Compose deployment, operational docs, and reproducible animated demos
 
 </details>
 
