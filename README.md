@@ -90,11 +90,18 @@ flowchart LR
     E --> I["Tenant report"]
 ~~~
 
-### Control-room direction
+### Live Control Room
 
-<img src="assets/control-room-concept.svg" alt="Conceptual NEXUS control-room dashboard showing event metrics, activity chart, and recent policy decisions" width="100%"/>
+The repository includes a responsive browser dashboard served directly by the NEXUS API. It is not a static mockup: it reads tenant-scoped reports and event pages, submits events through the authenticated ingestion endpoint, and runs full evidence-chain verification.
 
-<sub>This is a visual product concept, not a shipped web dashboard. The current executable interfaces are the CLI and HTTP API.</sub>
+- **Dashboard:** `http://127.0.0.1:8080/` (also `/dashboard`)
+- **Connection:** enter the API base URL and a tenant bearer token.
+- **Session handling:** the token is stored in `sessionStorage` for the current browser tab and cleared when the session is disconnected.
+- **No third-party frontend runtime:** the dashboard is self-contained HTML, CSS, and JavaScript served by Axum.
+
+<img src="assets/control-room-concept.svg" alt="NEXUS Control Room visual design reference" width="100%"/>
+
+The SVG above is the visual design reference; `web/dashboard.html` is the functional interface.
 
 ## Quick start
 
@@ -168,7 +175,7 @@ curl -sS -X POST http://127.0.0.1:8080/v1/events \
 
 | Method | Route | Purpose |
 |---|---|---|
-| <code>GET</code> | <code>/healthz</code> | Public process liveness |
+| <code>GET</code> | <code>/</code> and <code>/dashboard</code> | Browser-based Control Room |\n| <code>GET</code> | <code>/healthz</code> | Public process liveness |
 | <code>POST</code> | <code>/v1/events</code> | Atomic event or batch ingestion |
 | <code>GET</code> | <code>/v1/events?limit=50&offset=0</code> | Authenticated tenant's event page |
 | <code>GET</code> | <code>/v1/report</code> | Tenant-scoped operational aggregates |
@@ -223,7 +230,7 @@ CI checks Rust formatting, tests, strict Clippy, release compilation, the ingest
 - [x] SQLite WAL persistence and schema version check
 - [x] SHA-256 hash-linked evidence ledger
 - [x] Streaming integrity verification
-- [x] CLI, HTTP API, operational docs, and reproducible animated demos
+- [x] CLI, authenticated HTTP API, browser Control Room, operational docs, and reproducible animated demos
 
 </details>
 
