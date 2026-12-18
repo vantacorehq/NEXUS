@@ -311,6 +311,18 @@ mod tests {
     }
 
     #[test]
+    fn evidence_counts_are_tenant_scoped() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        for (id, tenant) in [("alpha-one", "alpha"), ("beta-one", "beta"), ("alpha-two", "alpha")] {
+            let event = sample(id, tenant);
+            store.ingest(&event, &policy.evaluate(&event)).unwrap();
+        }
+        assert_eq!(store.evidence_count_for_tenant("alpha").unwrap(), 2);
+        assert_eq!(store.evidence_count_for_tenant("beta").unwrap(), 1);
+    }
+
+    #[test]
     fn tenant_totals_are_isolated() {
         let mut store = Store::open(":memory:").unwrap();
         let policy = Policy::default();
