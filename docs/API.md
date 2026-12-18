@@ -17,7 +17,7 @@ The API serves the self-contained operational dashboard at `GET /` and `GET /das
 - display the authenticated tenant's event count, attributed cost, denials, and high-risk count;
 - list the latest 25 tenant-scoped events;
 - submit a single event through the normal validation, policy, and atomic evidence path;
-- trigger a full evidence-chain verification and display the verified record count and chain head.
+- trigger a full evidence-chain verification and display the authenticated tenant's record count; global chain metadata is not exposed.
 
 The bearer token is held in browser `sessionStorage` for the current tab and can be cleared with **Clear session**. The dashboard deliberately uses same-origin requests; it does not configure permissive cross-origin access. Serve the API and dashboard behind HTTPS when used beyond a local development environment.
 
@@ -62,4 +62,4 @@ Recomputes the full shared chain and returns `valid` plus the authenticated tena
 
 ## Deployment boundary
 
-The API implements tenant-bound bearer credentials and enforces tenant scope for event ingestion, event listing, and reports. It does not implement user identity beyond the configured token, token rotation, rate limiting, TLS termination, or distributed consensus. Evidence verification reports database-wide chain metadata because the evidence ledger is one global ordered chain; it does not return event payloads. Keep the listener on loopback unless deployed behind a trusted TLS proxy with network restrictions. Do not expose the service directly to the public internet.
+The API implements tenant-bound bearer credentials and enforces tenant scope for event ingestion, event listing, and reports. It does not implement user identity beyond the configured token, token rotation, rate limiting, TLS termination, or distributed consensus. Evidence verification checks the database-wide ordered chain internally but exposes only the authenticated tenant's evidence-record count; it does not return global chain metadata or event payloads. Keep the listener on loopback unless deployed behind a trusted TLS proxy with network restrictions. Do not expose the service directly to the public internet.
