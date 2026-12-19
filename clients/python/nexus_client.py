@@ -93,8 +93,13 @@ class NexusClient:
             "status": status, "assignee": assignee, "resolution": resolution,
         })
 
-    def incident_activity(self, incident_id: str) -> list[dict[str, Any]]:
-        return self._request("GET", "/v1/incidents/" + quote(incident_id, safe="") + "/activity")
+    def incident_activity(self, incident_id: str, *, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+        return self._request("GET", "/v1/incidents/" + quote(incident_id, safe="") + "/activity",
+                             params={"limit": limit, "offset": offset})
+
+    def add_incident_note(self, incident_id: str, note: str) -> dict[str, Any]:
+        return self._request("POST", "/v1/incidents/" + quote(incident_id, safe="") + "/activity",
+                             body={"note": note})
 
     def verify_evidence(self) -> dict[str, Any]:
         return self._request("GET", "/v1/evidence/verify")

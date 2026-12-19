@@ -85,7 +85,8 @@ Events denied by policy or assigned a risk score of at least 70 automatically op
 
 - `GET /v1/incidents?status=open&severity=high&limit=50&offset=0` lists the authenticated tenant's incidents.
 - `PATCH /v1/incidents/{incident_id}` updates status and/or assignee. Status transitions are `open → acknowledged → resolved`, with direct `open → resolved` and `resolved → open` reopening supported. A resolution note is required when resolving.
-- `GET /v1/incidents/{incident_id}/activity` returns the append-only lifecycle activity feed.
+- `GET /v1/incidents/{incident_id}/activity?limit=100&offset=0` returns a bounded activity page (maximum 500 entries per request).
+- `POST /v1/incidents/{incident_id}/activity` appends an investigation note of 1–2,048 bytes.
 
 Incident records and activity are tenant-scoped. Incident state transitions are stored transactionally. This is an operational workflow, not a replacement for an external identity provider or a multi-user authorization/assignment service.
 

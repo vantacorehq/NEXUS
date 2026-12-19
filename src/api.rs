@@ -161,6 +161,17 @@ struct IncidentQuery {
 }
 
 #[derive(Debug, Deserialize)]
+struct ActivityQuery {
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct IncidentNote {
+    note: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct IncidentUpdate {
     status: Option<String>,
     assignee: Option<String>,
@@ -245,7 +256,7 @@ fn router(state: ApiState) -> Router {
         .route("/policy/evaluate", post(evaluate_policy))
         .route("/incidents", get(list_incidents))
         .route("/incidents/:incident_id", patch(update_incident))
-        .route("/incidents/:incident_id/activity", get(incident_activity))
+        .route("/incidents/:incident_id/activity", get(incident_activity).post(add_incident_note))
         .route("/evidence/verify", get(verify))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
@@ -520,15 +531,44 @@ async fn incident_activity(
     State(state): State<ApiState>,
     Extension(authenticated): Extension<AuthenticatedTenant>,
     Path(incident_id): Path<String>,
+    Query(query): Query<ActivityQuery>,
 ) -> Result<Json<Vec<IncidentActivity>>, (StatusCode, String)> {
+    let limit = query.limit.unwrap_or(100);
+    let offset = query.offset.unwrap_or(0);
+    if !(1..=500).contains(&limit) || offset < 0 {
+        return Err((StatusCode::BAD_REQUEST, "activity limit must be 1..=500 and offset non-negative".into()));
+    }
     let store = state.store.try_lock().map_err(|_| {
         (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
     })?;
-    let activity = store.incident_activity_for_tenant(&authenticated.0, &incident_id).map_err(internal_error)?;
-    if activity.is_empty() {
-        return Err((StatusCode::NOT_FOUND, "incident not found".into()));
-    }
+    let activity = store.incident_activity_for_tenant(&authenticated.0, &incident_id, limit, offset)
+        .map_err(|error| {
+            let message = error.to_string();
+            let status = if message == "incident not found" { StatusCode::NOT_FOUND } else { StatusCode::INTERNAL_SERVER_ERROR };
+            (status, message)
+        })?;
     Ok(Json(activity))
+}
+
+async fn add_incident_note(
+    State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
+    Path(incident_id): Path<String>,
+    Json(note): Json<IncidentNote>,
+) -> Result<(StatusCode, Json<IncidentActivity>), (StatusCode, String)> {
+    if note.note.trim().is_empty() || note.note.len() > 2048 {
+        return Err((StatusCode::BAD_REQUEST, "note must contain 1..=2048 bytes".into()));
+    }
+    let mut store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
+    })?;
+    let activity = store.add_incident_note(&authenticated.0, &incident_id, &note.note)
+        .map_err(|error| {
+            let message = error.to_string();
+            let status = if message == "incident not found" { StatusCode::NOT_FOUND } else { StatusCode::UNPROCESSABLE_ENTITY };
+            (status, message)
+        })?;
+    Ok((StatusCode::CREATED, Json(activity)))
 }
 
 async fn evaluate_policy(
@@ -730,6 +770,17 @@ mod tests {
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
         let history: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(history.as_array().unwrap().len(), 3);
+        let response = app.clone().oneshot(authorized_request(
+            Method::POST, &format!("/v1/incidents/{incident_id}/activity"),
+            json!({"note":"Reviewed related account activity."})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let response = app.clone().oneshot(authorized_request(
+            Method::GET, &format!("/v1/incidents/{incident_id}/activity?limit=2&offset=2"), json!({})
+        )).await.unwrap();
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let page: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(page.as_array().unwrap().len(), 2);
         let response = app.oneshot(authorized_request(
             Method::GET, &format!("/v1/incidents/{foreign_id}/activity"), json!({})
         )).await.unwrap();

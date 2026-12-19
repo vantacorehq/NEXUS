@@ -489,18 +489,59 @@ impl Store {
         &self,
         tenant_id: &str,
         incident_id: &str,
+        limit: i64,
+        offset: i64,
     ) -> anyhow::Result<Vec<IncidentActivity>> {
+        anyhow::ensure!((1..=500).contains(&limit), "activity limit must be between 1 and 500");
+        anyhow::ensure!(offset >= 0, "activity offset cannot be negative");
+        let exists: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM incidents WHERE tenant_id=?1 AND incident_id=?2)",
+            params![tenant_id,incident_id], |row| row.get(0)
+        )?;
+        anyhow::ensure!(exists, "incident not found");
         let mut statement = self.conn.prepare(
             "SELECT id,incident_id,action,detail,occurred_at
-             FROM incident_activity WHERE tenant_id=?1 AND incident_id=?2 ORDER BY id ASC"
+             FROM incident_activity WHERE tenant_id=?1 AND incident_id=?2 ORDER BY id ASC
+             LIMIT ?3 OFFSET ?4"
         )?;
-        let rows = statement.query_map(params![tenant_id,incident_id], |row| {
+        let rows = statement.query_map(params![tenant_id,incident_id,limit,offset], |row| {
             Ok(IncidentActivity {
                 id: row.get(0)?, incident_id: row.get(1)?, action: row.get(2)?,
                 detail: row.get(3)?, occurred_at: row.get(4)?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn add_incident_note(
+        &mut self,
+        tenant_id: &str,
+        incident_id: &str,
+        note: &str,
+    ) -> anyhow::Result<IncidentActivity> {
+        anyhow::ensure!(!note.trim().is_empty() && note.len() <= 2048,
+            "incident note must contain 1..=2048 bytes");
+        let now = unix_now()?;
+        let tx = self.conn.transaction()?;
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM incidents WHERE tenant_id=?1 AND incident_id=?2)",
+            params![tenant_id,incident_id], |row| row.get(0)
+        )?;
+        anyhow::ensure!(exists, "incident not found");
+        tx.execute(
+            "INSERT INTO incident_activity(tenant_id,incident_id,action,detail,occurred_at)
+             VALUES(?1,?2,'note:added',?3,?4)",
+            params![tenant_id,incident_id,note,now],
+        )?;
+        let activity = IncidentActivity {
+            id: tx.last_insert_rowid(),
+            incident_id: incident_id.to_owned(),
+            action: "note:added".to_owned(),
+            detail: note.to_owned(),
+            occurred_at: now,
+        };
+        tx.commit()?;
+        Ok(activity)
     }
 
     pub fn update_incident(
@@ -957,7 +998,7 @@ mod tests {
         let resolved = store.update_incident("tenant-a", &incident_id, Some("resolved"), None, Some("Credential export blocked and access reviewed.")).unwrap();
         assert_eq!(resolved.status, "resolved");
         assert!(resolved.resolved_at.is_some());
-        let history = store.incident_activity_for_tenant("tenant-a", &incident_id).unwrap();
+        let history = store.incident_activity_for_tenant("tenant-a", &incident_id, 100, 0).unwrap();
         assert_eq!(history.len(), 3);
         assert_eq!(history[0].action, "incident:opened");
         assert_eq!(history[1].action, "status:open->acknowledged");
