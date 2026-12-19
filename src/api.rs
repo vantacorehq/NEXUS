@@ -254,6 +254,7 @@ fn router(state: ApiState) -> Router {
         .route("/report", get(report))
         .route("/analytics", get(analytics))
         .route("/policy/evaluate", post(evaluate_policy))
+        .route("/metrics", get(metrics))
         .route("/incidents", get(list_incidents))
         .route("/incidents/:incident_id", patch(update_incident))
         .route("/incidents/:incident_id/activity", get(incident_activity).post(add_incident_note))
@@ -471,6 +472,24 @@ async fn report(
         high_risk_events,
         evidence_records_total,
     }))
+}
+
+async fn metrics(
+    State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
+) -> Result<Response, (StatusCode, String)> {
+    let store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
+    })?;
+    let (events, cost, denials, high_risk) = store.totals_for_tenant(&authenticated.0).map_err(internal_error)?;
+    let (open, acknowledged, resolved) =
+        store.incident_status_counts_for_tenant(&authenticated.0).map_err(internal_error)?;
+    let tenant = authenticated.0.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+    let body = format!(
+        "# HELP nexus_events_total Persisted tenant events.\n# TYPE nexus_events_total counter\nnexus_events_total{{tenant=\"{tenant}\"}} {events}\n         # HELP nexus_attributed_cost_usd_total Attributed tenant cost in USD.\n# TYPE nexus_attributed_cost_usd_total counter\nnexus_attributed_cost_usd_total{{tenant=\"{tenant}\"}} {cost:.6}\n         # HELP nexus_policy_denials_total Persisted policy denials.\n# TYPE nexus_policy_denials_total counter\nnexus_policy_denials_total{{tenant=\"{tenant}\"}} {denials}\n         # HELP nexus_high_risk_events_total Persisted high-risk events.\n# TYPE nexus_high_risk_events_total counter\nnexus_high_risk_events_total{{tenant=\"{tenant}\"}} {high_risk}\n         # HELP nexus_incidents_open Current open incidents.\n# TYPE nexus_incidents_open gauge\nnexus_incidents_open{{tenant=\"{tenant}\"}} {open}\n         # HELP nexus_incidents_acknowledged Current acknowledged incidents.\n# TYPE nexus_incidents_acknowledged gauge\nnexus_incidents_acknowledged{{tenant=\"{tenant}\"}} {acknowledged}\n         # HELP nexus_incidents_resolved Current resolved incidents.\n# TYPE nexus_incidents_resolved gauge\nnexus_incidents_resolved{{tenant=\"{tenant}\"}} {resolved}\n"
+    );
+    Ok(([(axum::http::header::CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"))], body).into_response())
 }
 
 async fn list_incidents(
@@ -724,6 +743,28 @@ mod tests {
         assert_eq!(retry_json["events"][0]["evidence_hash"], first_hash);
         assert_eq!(store.lock().unwrap().event_count().unwrap(), 1);
         assert_eq!(store.lock().unwrap().evidence_count().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn prometheus_metrics_are_authenticated_and_tenant_scoped() {
+        let (app, store) = test_router();
+        let policy = Policy::default();
+        let mut denied: Event = serde_json::from_value(event("metrics-denied")).unwrap();
+        denied.event_type = "credential.export".into();
+        {
+            let mut store = store.lock().unwrap();
+            store.ingest(&denied, &policy.evaluate(&denied)).unwrap();
+        }
+        let response = app.oneshot(authorized_request(
+            Method::GET, "/v1/metrics", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers().get("content-type").unwrap(), "text/plain; version=0.0.4; charset=utf-8");
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        assert!(text.contains("nexus_events_total{tenant=\"tenant-a\"} 1"));
+        assert!(text.contains("nexus_policy_denials_total{tenant=\"tenant-a\"} 1"));
+        assert!(text.contains("nexus_incidents_open{tenant=\"tenant-a\"} 1"));
     }
 
     #[tokio::test]

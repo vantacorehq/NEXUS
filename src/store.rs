@@ -447,6 +447,19 @@ impl Store {
     }
 
 
+    pub fn incident_status_counts_for_tenant(&self, tenant_id: &str) -> anyhow::Result<(i64, i64, i64)> {
+        anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
+        self.conn.query_row(
+            "SELECT
+                COALESCE(SUM(CASE WHEN status='open' THEN 1 ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN status='acknowledged' THEN 1 ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN status='resolved' THEN 1 ELSE 0 END),0)
+             FROM incidents WHERE tenant_id=?1",
+            params![tenant_id],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?))
+        ).map_err(Into::into)
+    }
+
     pub fn incidents_for_tenant(
         &self,
         tenant_id: &str,

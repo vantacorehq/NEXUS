@@ -98,6 +98,9 @@ class NexusClient:
     def ready(self) -> dict[str, Any]:
         return self._request("GET", "/readyz")
 
+    def metrics(self) -> str:
+        return self._request("GET", "/v1/metrics")
+
     def report(self) -> dict[str, Any]:
         return self._request("GET", "/v1/report")
 
