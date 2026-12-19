@@ -32,6 +32,7 @@ The API accepts bounded batches and uses the same transactional store as the CLI
 - SHA-256 hash-linked evidence sequence with streaming verification and Ed25519-signed chain-head checkpoints.
 - Verified online SQLite snapshots and non-destructive restore.
 - CLI for initialization, ingestion, verification, backup, restore, and aggregate reporting.
+- Authenticated Prometheus exposition metrics with tenant-only labels.
 
 Denied events are retained as evidence. A control system must preserve attempted actions and their decisions, not erase rejected activity.
 

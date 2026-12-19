@@ -65,7 +65,7 @@ The response contains `events`, `next_sequence`, and `has_more`. Pass the return
 
 ## GET /v1/metrics
 
-Returns Prometheus text exposition metrics for the authenticated tenant only: event totals, attributed cost, policy denials, high-risk events, and incident status gauges. The route requires the normal tenant bearer token; it does not expose cross-tenant or global metrics.
+Returns Prometheus text exposition metrics for the authenticated tenant only: event totals, attributed cost, policy denials, high-risk events, and incident status gauges. The route requires the normal tenant bearer token; it does not expose cross-tenant or global metrics. Scrape it with a Prometheus bearer-token authorization header; do not expose it publicly.
 
 ## GET /v1/report
 

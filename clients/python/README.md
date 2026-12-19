@@ -40,6 +40,7 @@ The `provenance_verified` boolean is not trusted. HMAC is shared-secret authenti
 - Tenant report and time-bounded analytics
 - Incident listing, assignment, acknowledgement, resolution, reopening, and activity history
 - Evidence-chain verification
+- Tenant-scoped Prometheus metrics
 
 `NexusAPIError` exposes \ `status_code`, parsed \ `body`, and \ `retry_after`. HTTP 429 and 503 responses should be retried according to the service response; ingestion retries must retain original event IDs.
 
