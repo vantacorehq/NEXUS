@@ -1,4 +1,4 @@
-use crate::{ledger, model::{Decision, Event, EvidenceRecord}};
+use crate::{ledger, model::{Decision, Event, EvidenceRecord, Incident, IncidentActivity}};
 use anyhow::Context;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Transaction};
 use std::{fs, io::Write, path::Path};
@@ -32,7 +32,7 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "busy_timeout", 5_000)?;
         let schema_version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        anyhow::ensure!(schema_version <= 2,
+        anyhow::ensure!(schema_version <= 3,
             "database schema version {schema_version} is newer than this NEXUS build supports");
         match schema_version {
             0 => conn.execute_batch("
@@ -92,6 +92,43 @@ impl Store {
                 CREATE INDEX IF NOT EXISTS idx_evidence_tenant ON evidence(tenant_id,sequence);
             ")?,
         };
+        conn.execute_batch("
+            CREATE TABLE IF NOT EXISTS incidents (
+                incident_id TEXT PRIMARY KEY,
+                tenant_id TEXT NOT NULL,
+                source_event_id TEXT NOT NULL,
+                severity TEXT NOT NULL CHECK(severity IN ('medium','high','critical')),
+                status TEXT NOT NULL CHECK(status IN ('open','acknowledged','resolved')),
+                title TEXT NOT NULL,
+                resource TEXT NOT NULL,
+                risk_score INTEGER NOT NULL CHECK(risk_score BETWEEN 0 AND 100),
+                policy_version TEXT NOT NULL,
+                reasons_json TEXT NOT NULL,
+                assignee TEXT,
+                resolution TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                acknowledged_at INTEGER,
+                resolved_at INTEGER,
+                UNIQUE(tenant_id,incident_id),
+                UNIQUE(tenant_id,source_event_id),
+                FOREIGN KEY(tenant_id,source_event_id) REFERENCES events(tenant_id,event_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_incidents_tenant_status
+                ON incidents(tenant_id,status,created_at DESC);
+            CREATE TABLE IF NOT EXISTS incident_activity (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tenant_id TEXT NOT NULL,
+                incident_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                occurred_at INTEGER NOT NULL,
+                FOREIGN KEY(tenant_id,incident_id) REFERENCES incidents(tenant_id,incident_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_incident_activity_feed
+                ON incident_activity(tenant_id,incident_id,id);
+            PRAGMA user_version = 3;
+        ")?;
         Ok(Self { conn })
     }
 
@@ -361,6 +398,157 @@ impl Store {
         })?)
     }
 
+
+    pub fn incidents_for_tenant(
+        &self,
+        tenant_id: &str,
+        status: Option<&str>,
+        severity: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> anyhow::Result<Vec<Incident>> {
+        anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
+        anyhow::ensure!((1..=100).contains(&limit), "limit must be between 1 and 100");
+        anyhow::ensure!(offset >= 0, "offset cannot be negative");
+        anyhow::ensure!(status.is_none_or(|v| matches!(v, "open" | "acknowledged" | "resolved")), "invalid incident status");
+        anyhow::ensure!(severity.is_none_or(|v| matches!(v, "medium" | "high" | "critical")), "invalid incident severity");
+        let mut statement = self.conn.prepare(
+            "SELECT incident_id,tenant_id,source_event_id,severity,status,title,resource,
+                    risk_score,policy_version,reasons_json,assignee,resolution,created_at,
+                    updated_at,acknowledged_at,resolved_at
+             FROM incidents WHERE tenant_id=?1 AND (?2 IS NULL OR status=?2)
+               AND (?3 IS NULL OR severity=?3)
+             ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
+                      created_at DESC,incident_id ASC LIMIT ?4 OFFSET ?5"
+        )?;
+        let rows = statement.query_map(params![tenant_id,status,severity,limit,offset], |row| {
+            let reasons_json: String = row.get(9)?;
+            let reasons = serde_json::from_str(&reasons_json).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(9, rusqlite::types::Type::Text, Box::new(error))
+            })?;
+            Ok(Incident {
+                incident_id: row.get(0)?, tenant_id: row.get(1)?, source_event_id: row.get(2)?,
+                severity: row.get(3)?, status: row.get(4)?, title: row.get(5)?, resource: row.get(6)?,
+                risk_score: row.get(7)?, policy_version: row.get(8)?, reasons, assignee: row.get(10)?,
+                resolution: row.get(11)?, created_at: row.get(12)?, updated_at: row.get(13)?,
+                acknowledged_at: row.get(14)?, resolved_at: row.get(15)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn incident_activity_for_tenant(
+        &self,
+        tenant_id: &str,
+        incident_id: &str,
+    ) -> anyhow::Result<Vec<IncidentActivity>> {
+        let mut statement = self.conn.prepare(
+            "SELECT id,incident_id,action,detail,occurred_at
+             FROM incident_activity WHERE tenant_id=?1 AND incident_id=?2 ORDER BY id ASC"
+        )?;
+        let rows = statement.query_map(params![tenant_id,incident_id], |row| {
+            Ok(IncidentActivity {
+                id: row.get(0)?, incident_id: row.get(1)?, action: row.get(2)?,
+                detail: row.get(3)?, occurred_at: row.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn update_incident(
+        &mut self,
+        tenant_id: &str,
+        incident_id: &str,
+        next_status: Option<&str>,
+        assignee: Option<&str>,
+        resolution: Option<&str>,
+    ) -> anyhow::Result<Incident> {
+        anyhow::ensure!(!tenant_id.trim().is_empty() && !incident_id.trim().is_empty(),
+            "tenant and incident IDs cannot be empty");
+        if let Some(value) = assignee {
+            anyhow::ensure!(value.len() <= 128, "assignee exceeds 128 bytes");
+        }
+        if let Some(value) = resolution {
+            anyhow::ensure!(!value.trim().is_empty() && value.len() <= 2048,
+                "resolution must contain 1..=2048 bytes");
+        }
+        let now = unix_now()?;
+        let tx = self.conn.transaction()?;
+        let existing: Option<(String, Option<String>, Option<String>, Option<i64>)> = tx.query_row(
+            "SELECT status,assignee,resolution,acknowledged_at FROM incidents
+             WHERE tenant_id=?1 AND incident_id=?2",
+            params![tenant_id,incident_id],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))
+        ).optional()?;
+        let (current_status,current_assignee,current_resolution,current_acknowledged_at) =
+            existing.ok_or_else(|| anyhow::anyhow!("incident not found"))?;
+        let target_status = next_status.unwrap_or(&current_status);
+        anyhow::ensure!(matches!(target_status, "open" | "acknowledged" | "resolved"),
+            "invalid incident status");
+        let valid_transition = target_status == current_status
+            || matches!((current_status.as_str(),target_status),
+                ("open","acknowledged") | ("open","resolved")
+                | ("acknowledged","resolved") | ("resolved","open"));
+        anyhow::ensure!(valid_transition, "invalid incident status transition: {current_status} -> {target_status}");
+        if target_status == "resolved" && current_status != "resolved" {
+            anyhow::ensure!(resolution.is_some(), "a resolution note is required when resolving an incident");
+        } else {
+            anyhow::ensure!(resolution.is_none() || target_status == "resolved",
+                "resolution notes are accepted only when resolving an incident");
+        }
+        let next_assignee = assignee.map(|value| {
+            if value.trim().is_empty() { None } else { Some(value.to_owned()) }
+        }).unwrap_or(current_assignee);
+        let next_resolution = if target_status == "resolved" {
+            resolution.map(str::to_owned).or(current_resolution)
+        } else if target_status == "open" { None } else { current_resolution };
+        let acknowledged_at = if target_status == "acknowledged" {
+            current_acknowledged_at.or(Some(now))
+        } else if target_status == "resolved" {
+            current_acknowledged_at
+        } else { None };
+        let resolved_at = if target_status == "resolved" { Some(now) } else { None };
+        tx.execute(
+            "UPDATE incidents SET status=?3,assignee=?4,resolution=?5,updated_at=?6,
+                acknowledged_at=?7,resolved_at=?8 WHERE tenant_id=?1 AND incident_id=?2",
+            params![tenant_id,incident_id,target_status,next_assignee,next_resolution,now,acknowledged_at,resolved_at],
+        )?;
+        let action = if target_status != current_status {
+            format!("status:{current_status}->{target_status}")
+        } else if assignee.is_some() {
+            "assignment:updated".to_owned()
+        } else {
+            "incident:updated".to_owned()
+        };
+        let detail = serde_json::json!({"assignee":next_assignee,"resolution":resolution}).to_string();
+        tx.execute(
+            "INSERT INTO incident_activity(tenant_id,incident_id,action,detail,occurred_at)
+             VALUES(?1,?2,?3,?4,?5)",
+            params![tenant_id,incident_id,action,detail,now],
+        )?;
+        let incident = tx.query_row(
+            "SELECT incident_id,tenant_id,source_event_id,severity,status,title,resource,
+                    risk_score,policy_version,reasons_json,assignee,resolution,created_at,
+                    updated_at,acknowledged_at,resolved_at
+             FROM incidents WHERE tenant_id=?1 AND incident_id=?2",
+            params![tenant_id,incident_id], |row| {
+                let reasons_json: String = row.get(9)?;
+                let reasons = serde_json::from_str(&reasons_json).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(9, rusqlite::types::Type::Text, Box::new(error))
+                })?;
+                Ok(Incident {
+                    incident_id: row.get(0)?, tenant_id: row.get(1)?, source_event_id: row.get(2)?,
+                    severity: row.get(3)?, status: row.get(4)?, title: row.get(5)?, resource: row.get(6)?,
+                    risk_score: row.get(7)?, policy_version: row.get(8)?, reasons, assignee: row.get(10)?,
+                    resolution: row.get(11)?, created_at: row.get(12)?, updated_at: row.get(13)?,
+                    acknowledged_at: row.get(14)?, resolved_at: row.get(15)?,
+                })
+            }
+        )?;
+        tx.commit()?;
+        Ok(incident)
+    }
+
     /// Aggregate a tenant's event activity by event type without loading event payloads.
     pub fn event_type_analytics(
         &self,
@@ -475,6 +663,30 @@ fn insert_one(tx: &Transaction<'_>, event: &Event, decision: &Decision) -> anyho
         "INSERT INTO evidence(sequence,tenant_id,event_id,previous_hash,payload_json,hash) VALUES(?1,?2,?3,?4,?5,?6)",
         params![sequence, event.tenant_id, event.event_id, previous_hash, evidence_payload.to_string(), hash],
     )?;
+    if !decision.allowed || decision.risk_score >= 70 {
+        let severity = if decision.risk_score >= 90 { "critical" }
+            else if decision.risk_score >= 70 { "high" } else { "medium" };
+        let incident_id = format!("inc-{}", &hash[..24]);
+        let title = if decision.allowed {
+            format!("High-risk event: {}", event.event_type)
+        } else {
+            format!("Policy denied: {}", event.event_type)
+        };
+        let reasons_json = serde_json::to_string(&decision.reasons)?;
+        tx.execute(
+            "INSERT INTO incidents(incident_id,tenant_id,source_event_id,severity,status,title,resource,
+                risk_score,policy_version,reasons_json,created_at,updated_at)
+             VALUES(?1,?2,?3,?4,'open',?5,?6,?7,?8,?9,?10,?10)",
+            params![incident_id,event.tenant_id,event.event_id,severity,title,event.resource,
+                decision.risk_score,decision.policy_version,reasons_json,event.occurred_at],
+        )?;
+        tx.execute(
+            "INSERT INTO incident_activity(tenant_id,incident_id,action,detail,occurred_at)
+             VALUES(?1,?2,'incident:opened',?3,?4)",
+            params![event.tenant_id,incident_id,serde_json::json!({"source_event_id":event.event_id,
+                "risk_score":decision.risk_score,"reasons":decision.reasons}).to_string(),event.occurred_at],
+        )?;
+    }
     Ok(hash)
 }
 
@@ -840,4 +1052,8 @@ mod tests {
         assert_eq!(store.totals_for_tenant("alpha").unwrap().0, 2);
         assert_eq!(store.totals_for_tenant("beta").unwrap().0, 1);
     }
+}
+
+fn unix_now() -> anyhow::Result<i64> {
+    Ok(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64)
 }
