@@ -416,16 +416,10 @@ async fn analytics(
     let store = state.store.try_lock().map_err(|_| {
         (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
     })?;
+    let (event_count, attributed_cost_usd, policy_denials, high_risk_events) =
+        store.totals_for_tenant_window(&authenticated.0, query.from, query.to).map_err(internal_error)?;
     let grouped = store.event_type_analytics(&authenticated.0, query.from, query.to).map_err(internal_error)?;
-    let mut event_count = 0_i64;
-    let mut attributed_cost_usd = 0.0_f64;
-    let mut policy_denials = 0_i64;
-    let mut high_risk_events = 0_i64;
     let event_types = grouped.into_iter().map(|(event_type, events, cost, denials, high_risk)| {
-        event_count += events;
-        attributed_cost_usd += cost;
-        policy_denials += denials;
-        high_risk_events += high_risk;
         EventTypeMetric {
             event_type, events, attributed_cost_usd: cost,
             policy_denials: denials, high_risk_events: high_risk,

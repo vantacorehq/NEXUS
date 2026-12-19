@@ -287,6 +287,23 @@ impl Store {
         totals_query(&self.conn, Some(tenant_id))
     }
 
+    /// Compute tenant totals for an inclusive occurrence-time window.
+    pub fn totals_for_tenant_window(
+        &self,
+        tenant_id: &str,
+        from: Option<i64>,
+        to: Option<i64>,
+    ) -> anyhow::Result<(i64, f64, i64, i64)> {
+        anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
+        let sql = "SELECT COUNT(*), COALESCE(SUM(cost_usd),0),
+            COALESCE(SUM(CASE WHEN json_extract(decision_json,'$.allowed')=0 THEN 1 ELSE 0 END),0),
+            COALESCE(SUM(CASE WHEN json_extract(decision_json,'$.risk_score')>=50 THEN 1 ELSE 0 END),0)
+            FROM events WHERE tenant_id=?1 AND (?2 IS NULL OR occurred_at>=?2) AND (?3 IS NULL OR occurred_at<=?3)";
+        Ok(self.conn.query_row(sql, params![tenant_id, from, to], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })?)
+    }
+
     /// Aggregate a tenant's event activity by event type without loading event payloads.
     pub fn event_type_analytics(
         &self,
