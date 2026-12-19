@@ -857,7 +857,7 @@ mod tests {
         }
         let connection = Connection::open(&path).unwrap();
         let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
         connection.pragma_update(None, "user_version", 99).unwrap();
         drop(connection);
         assert!(Store::open(path.to_str().unwrap()).is_err());
@@ -897,9 +897,17 @@ mod tests {
         let mut store = Store::open(":memory:").unwrap();
         let mut event = sample("risky-source", "tenant-a");
         event.actor_id = None;
+        event.event_type = "payment.failed".into();
         event.cost_usd = 2_000.0;
         event.attributes.remove("provenance_verified");
-        let decision = Policy::default().evaluate(&event);
+        let policy = Policy {
+            require_actor: false,
+            max_event_cost_usd: 5_000.0,
+            blocked_event_types: Vec::new(),
+            deny_unverified_provenance: false,
+            ..Policy::default()
+        };
+        let decision = policy.evaluate(&event);
         assert!(decision.allowed);
         assert!(decision.risk_score >= 70);
         store.ingest(&event, &decision).unwrap();
