@@ -1,5 +1,5 @@
 [
-  {"event_id":"evt-0001","tenant_id":"acme","actor_id":"agent:billing-assistant","event_type":"tool.call","resource":"payments/invoice/INV-1042","occurred_at":1797500000,"cost_usd":0.018,"attributes":{"source":"sdk","provenance_verified":true,"operation":"invoice.lookup"}},
-  {"event_id":"evt-0002","tenant_id":"acme","actor_id":null,"event_type":"tool.failed","resource":"commerce/refund/R-77","occurred_at":1797500005,"cost_usd":0.42,"attributes":{"source":"webhook","provenance_verified":false,"operation":"refund.issue"}},
-  {"event_id":"evt-0003","tenant_id":"acme","actor_id":"agent:ops","event_type":"credential.export","resource":"identity/credential/C-9","occurred_at":1797500010,"cost_usd":0.01,"attributes":{"source":"internal","provenance_verified":true}}
+  {"event_id":"evt-0001","tenant_id":"acme","actor_id":"agent:billing-assistant","event_type":"tool.call","resource":"payments/invoice/INV-1042","occurred_at":1797500000,"cost_usd":0.018,"attributes":{"source":"sdk","operation":"invoice.lookup"}},
+  {"event_id":"evt-0002","tenant_id":"acme","actor_id":null,"event_type":"tool.failed","resource":"commerce/refund/R-77","occurred_at":1797500005,"cost_usd":0.42,"attributes":{"source":"webhook","operation":"refund.issue"}},
+  {"event_id":"evt-0003","tenant_id":"acme","actor_id":"agent:ops","event_type":"credential.export","resource":"identity/credential/C-9","occurred_at":1797500010,"cost_usd":0.01,"attributes":{"source":"internal",}}
 ]

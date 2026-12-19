@@ -7,7 +7,7 @@ from io import BytesIO
 from unittest.mock import patch
 from urllib.error import HTTPError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from nexus_client import NexusAPIError, NexusClient
+from nexus_client import NexusAPIError, NexusClient, sign_event
 
 TOKEN = "t" * 40
 
@@ -30,6 +30,20 @@ class NexusClientTests(unittest.TestCase):
             NexusClient("http://localhost", "short")
         with self.assertRaises(ValueError):
             NexusClient("http://localhost", TOKEN, timeout=0)
+
+    def test_sign_event_matches_cross_language_hmac_vector(self):
+        event = {
+            "event_id": "signed-evt-1", "tenant_id": "tenant-a", "actor_id": "agent-1",
+            "event_type": "tool.call", "resource": "crm/contact/1",
+            "occurred_at": 1797500000, "cost_usd": 0.25,
+            "attributes": {"source": "test", "provenance_verified": True},
+        }
+        signed = sign_event(event, key_id="ingest-a", secret_hex="11" * 32)
+        self.assertEqual(
+            signed["attributes"]["provenance_signature"],
+            "3d12fd86835aa0bf7680517da5dada3777e692a5c7ed5763809422d15efbcd0f",
+        )
+        self.assertNotIn("provenance_verified", signed["attributes"])
 
     @patch("nexus_client.urlopen")
     def test_ingest_sends_json_and_bearer_token(self, mocked):

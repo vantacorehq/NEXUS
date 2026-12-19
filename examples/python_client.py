@@ -14,7 +14,7 @@ event = {
     "resource": "invoice/example-001",
     "occurred_at": 1797500000,
     "cost_usd": 0.02,
-    "attributes": {"source": "python-sdk", "provenance_verified": True},
+    "attributes": {"source": "python-sdk"},
 }
 try:
     preview = client.evaluate_policy(event)

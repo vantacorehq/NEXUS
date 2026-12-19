@@ -1,10 +1,36 @@
 """Dependency-free synchronous client for the NEXUS HTTP API."""
 from __future__ import annotations
+import hashlib
+import hmac
 import json
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
+
+def sign_event(event: dict[str, Any], *, key_id: str, secret_hex: str) -> dict[str, Any]:
+    """Return an event carrying an HMAC-SHA256 provenance attestation."""
+    if not key_id or len(key_id.encode("utf-8")) > 128:
+        raise ValueError("key_id must contain 1..=128 UTF-8 bytes")
+    try:
+        secret = bytes.fromhex(secret_hex)
+    except ValueError as error:
+        raise ValueError("secret_hex must be hexadecimal") from error
+    if len(secret) != 32:
+        raise ValueError("secret_hex must encode exactly 32 bytes")
+    signed = json.loads(json.dumps(event, allow_nan=False))
+    attributes = signed.setdefault("attributes", {})
+    if not isinstance(attributes, dict):
+        raise ValueError("event attributes must be an object")
+    attributes.pop("provenance_signature", None)
+    attributes.pop("provenance_verified", None)
+    attributes["provenance_key_id"] = key_id
+    canonical = json.dumps(
+        signed, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode("utf-8")
+    attributes["provenance_signature"] = hmac.new(secret, canonical, hashlib.sha256).hexdigest()
+    return signed
+
 
 class NexusAPIError(RuntimeError):
     """An HTTP error returned by a NEXUS API endpoint."""
