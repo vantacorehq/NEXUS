@@ -139,6 +139,33 @@ struct ReportQuery {
     tenant: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct AnalyticsQuery {
+    from: Option<i64>,
+    to: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+struct EventTypeMetric {
+    event_type: String,
+    events: i64,
+    attributed_cost_usd: f64,
+    policy_denials: i64,
+    high_risk_events: i64,
+}
+
+#[derive(Debug, Serialize)]
+struct AnalyticsResponse {
+    tenant_id: String,
+    from: Option<i64>,
+    to: Option<i64>,
+    event_count: i64,
+    attributed_cost_usd: f64,
+    policy_denials: i64,
+    high_risk_events: i64,
+    event_types: Vec<EventTypeMetric>,
+}
+
 fn load_tenant_tokens() -> anyhow::Result<HashMap<String, String>> {
     let raw_tokens = match env::var("NEXUS_TENANT_TOKENS_FILE") {
         Ok(path) => std::fs::read_to_string(&path)
@@ -192,6 +219,7 @@ fn router(state: ApiState) -> Router {
         .route("/events", get(list_events).post(ingest))
         .route("/events/replay", get(replay_events))
         .route("/report", get(report))
+        .route("/analytics", get(analytics))
         .route("/evidence/verify", get(verify))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
@@ -371,6 +399,47 @@ async fn report(
         policy_denials,
         high_risk_events,
         evidence_records_total,
+    }))
+}
+
+async fn analytics(
+    State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
+    Query(query): Query<AnalyticsQuery>,
+) -> Result<Json<AnalyticsResponse>, (StatusCode, String)> {
+    if query.from.is_some_and(|value| value <= 0)
+        || query.to.is_some_and(|value| value <= 0)
+        || query.from.zip(query.to).is_some_and(|(from, to)| from > to)
+    {
+        return Err((StatusCode::BAD_REQUEST, "from and to must be positive Unix timestamps, with from <= to".into()));
+    }
+    let store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
+    })?;
+    let grouped = store.event_type_analytics(&authenticated.0, query.from, query.to).map_err(internal_error)?;
+    let mut event_count = 0_i64;
+    let mut attributed_cost_usd = 0.0_f64;
+    let mut policy_denials = 0_i64;
+    let mut high_risk_events = 0_i64;
+    let event_types = grouped.into_iter().map(|(event_type, events, cost, denials, high_risk)| {
+        event_count += events;
+        attributed_cost_usd += cost;
+        policy_denials += denials;
+        high_risk_events += high_risk;
+        EventTypeMetric {
+            event_type, events, attributed_cost_usd: cost,
+            policy_denials: denials, high_risk_events: high_risk,
+        }
+    }).collect();
+    Ok(Json(AnalyticsResponse {
+        tenant_id: authenticated.0,
+        from: query.from,
+        to: query.to,
+        event_count,
+        attributed_cost_usd,
+        policy_denials,
+        high_risk_events,
+        event_types,
     }))
 }
 
@@ -586,6 +655,41 @@ mod tests {
         assert_eq!(second["events"][0]["event"]["event_id"], "replay-a2");
         assert_eq!(second["has_more"], false);
         assert_eq!(second["events"][0]["event"]["tenant_id"], "tenant-a");
+    }
+
+    #[tokio::test]
+    async fn analytics_is_tenant_scoped_and_supports_time_bounds() {
+        let (app, store) = test_router();
+        let policy = Policy::default();
+        {
+            let mut store = store.lock().unwrap();
+            let mut first: Event = serde_json::from_value(event("metric-1")).unwrap();
+            first.event_type = "invoice.created".into();
+            first.occurred_at = 100;
+            let mut second: Event = serde_json::from_value(event("metric-2")).unwrap();
+            second.event_type = "invoice.failed".into();
+            second.occurred_at = 200;
+            let mut foreign: Event = serde_json::from_value(event("metric-3")).unwrap();
+            foreign.tenant_id = "tenant-b".into();
+            foreign.event_type = "invoice.created".into();
+            foreign.occurred_at = 150;
+            for value in [first, second, foreign] {
+                store.ingest(&value, &policy.evaluate(&value)).unwrap();
+            }
+        }
+        let response = app.clone().oneshot(authorized_request(
+            Method::GET, "/v1/analytics?from=150", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let result: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(result["tenant_id"], "tenant-a");
+        assert_eq!(result["event_count"], 1);
+        assert_eq!(result["event_types"][0]["event_type"], "invoice.failed");
+        let response = app.oneshot(authorized_request(
+            Method::GET, "/v1/analytics?from=300&to=100", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

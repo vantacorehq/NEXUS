@@ -286,6 +286,32 @@ impl Store {
         anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
         totals_query(&self.conn, Some(tenant_id))
     }
+
+    /// Aggregate a tenant's event activity by event type without loading event payloads.
+    pub fn event_type_analytics(
+        &self,
+        tenant_id: &str,
+        from: Option<i64>,
+        to: Option<i64>,
+    ) -> anyhow::Result<Vec<(String, i64, f64, i64, i64)>> {
+        anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
+        anyhow::ensure!(from.is_none_or(|value| value > 0), "from timestamp must be positive");
+        anyhow::ensure!(to.is_none_or(|value| value > 0), "to timestamp must be positive");
+        anyhow::ensure!(from.zip(to).is_none_or(|(start, end)| start <= end),
+            "from timestamp must not be after to timestamp");
+        let mut statement = self.conn.prepare(
+            "SELECT event_type, COUNT(*), COALESCE(SUM(cost_usd),0),
+                COALESCE(SUM(CASE WHEN json_extract(decision_json,'$.allowed')=0 THEN 1 ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN json_extract(decision_json,'$.risk_score')>=50 THEN 1 ELSE 0 END),0)
+             FROM events
+             WHERE tenant_id=?1 AND (?2 IS NULL OR occurred_at>=?2) AND (?3 IS NULL OR occurred_at<=?3)
+             GROUP BY event_type ORDER BY COUNT(*) DESC, event_type ASC LIMIT 50"
+        )?;
+        let rows = statement.query_map(params![tenant_id, from, to], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
 }
 
 #[cfg(unix)]
@@ -396,6 +422,29 @@ mod tests {
         Event { event_id:id.into(), tenant_id:tenant.into(), actor_id:Some("agent-a".into()),
             event_type:"tool.call".into(), resource:"crm/contact/1".into(), occurred_at:1,
             cost_usd:0.25, attributes:json!({"source":"test","provenance_verified":true}).as_object().unwrap().clone() }
+    }
+
+    #[test]
+    fn tenant_event_type_analytics_respects_time_window_and_tenant() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        let mut first = sample("analytics-1", "tenant-a");
+        first.event_type = "payment.created".into();
+        first.occurred_at = 100;
+        let mut second = sample("analytics-2", "tenant-a");
+        second.event_type = "payment.failed".into();
+        second.occurred_at = 200;
+        let mut third = sample("analytics-3", "tenant-b");
+        third.event_type = "payment.created".into();
+        third.occurred_at = 150;
+        for event in [first, second, third] {
+            store.ingest(&event, &policy.evaluate(&event)).unwrap();
+        }
+        let rows = store.event_type_analytics("tenant-a", Some(150), None).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "payment.failed");
+        assert_eq!(rows[0].1, 1);
+        assert!(store.event_type_analytics("tenant-a", Some(300), Some(100)).is_err());
     }
 
     #[test]

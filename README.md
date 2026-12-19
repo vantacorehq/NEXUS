@@ -74,7 +74,7 @@ The animations below are deterministic demonstrations of the actual processing c
 | Verification | Sequence continuity, previous-hash validation, payload hash recomputation |
 | Recovery | Online SQLite snapshot, integrity verification, safe restore to a new path |
 | Control plane | CLI and authenticated HTTP API |
-| Reporting | Tenant-scoped event pages, cost totals, denials, high-risk counts |
+| Reporting | Tenant-scoped event pages, cost totals, denials, high-risk counts, event-type analytics and time windows |
 
 ### Request lifecycle
 

@@ -67,6 +67,10 @@ The response contains `events`, `next_sequence`, and `has_more`. Pass the return
 
 Optional query parameter: `tenant`. The authenticated token is bound to exactly one tenant; omitting the parameter uses that tenant, while requesting another tenant returns `403`. Returns event count, attributed cost, policy denials, high-risk events, and the authenticated tenant's evidence-record count.
 
+## GET /v1/analytics
+
+Returns tenant-scoped operational analytics grouped by event type. Optional `from` and `to` query parameters are inclusive positive Unix timestamps. The response includes event count, attributed cost, policy denials, high-risk event count, and up to 50 event-type groups ordered by volume. Groups and totals are calculated from the authenticated tenant's records only. This endpoint is an operational aggregate, not a statistical fraud model.
+
 ## GET /v1/evidence/verify
 
 Recomputes the full shared chain and returns `valid` plus the authenticated tenant's evidence-record count. Global record counts and the chain head are not disclosed to tenant clients. Integrity failure returns `409`; preserve the database and investigate rather than rewriting evidence.
