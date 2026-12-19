@@ -16,6 +16,6 @@ USER 10001:10001
 ENV NEXUS_RATE_LIMIT_PER_MINUTE=600
 EXPOSE 8080
 VOLUME ["/var/lib/nexus"]
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 CMD curl --fail --silent http://127.0.0.1:8080/healthz || exit 1
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 CMD curl --fail --silent http://127.0.0.1:8080/readyz || exit 1
 ENTRYPOINT ["nexus"]
 CMD ["serve", "--db", "/var/lib/nexus/nexus.db", "--bind", "0.0.0.0:8080", "--policy", "/etc/nexus-policy.json"]

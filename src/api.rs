@@ -252,6 +252,7 @@ fn router(state: ApiState) -> Router {
         .route("/", get(dashboard))
         .route("/dashboard", get(dashboard))
         .route("/healthz", get(health))
+        .route("/readyz", get(readiness))
         .nest("/v1", protected)
         .layer(DefaultBodyLimit::max(16 * 1024 * 1024))
         .layer(middleware::from_fn(security_headers))
@@ -310,6 +311,15 @@ async fn dashboard() -> Html<&'static str> {
 
 async fn health() -> Json<Value> {
     Json(serde_json::json!({"status":"ok","service":"nexus"}))
+}
+async fn readiness(
+    State(state): State<ApiState>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy".into())
+    })?;
+    store.readiness_check().map_err(internal_error)?;
+    Ok(Json(serde_json::json!({"status":"ready","service":"nexus","storage":"ok"})))
 }
 
 async fn ingest(
@@ -755,6 +765,19 @@ mod tests {
             headers.get("permissions-policy").unwrap(),
             "camera=(), microphone=(), geolocation=()"
         );
+    }
+
+    #[tokio::test]
+    async fn readiness_endpoint_is_public_and_checks_storage() {
+        let (app, _) = test_router();
+        let response = app.oneshot(
+            Request::builder().uri("/readyz").body(Body::empty()).unwrap()
+        ).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        let result: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(result["status"], "ready");
+        assert_eq!(result["storage"], "ok");
     }
 
     #[tokio::test]

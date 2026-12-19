@@ -290,6 +290,12 @@ impl Store {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+    pub fn readiness_check(&self) -> anyhow::Result<()> {
+        let value: i64 = self.conn.query_row("SELECT 1", [], |row| row.get(0))?;
+        anyhow::ensure!(value == 1, "database readiness query returned an unexpected value");
+        Ok(())
+    }
+
     pub fn event_count(&self) -> anyhow::Result<i64> {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))?)
     }

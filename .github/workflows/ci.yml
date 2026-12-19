@@ -70,7 +70,7 @@ jobs:
           docker compose up -d --build
           healthy=0
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:8080/healthz >/dev/null; then healthy=1; break; fi
+            if curl --fail --silent http://127.0.0.1:8080/readyz >/dev/null; then healthy=1; break; fi
             sleep 1
           done
           test "$healthy" -eq 1
