@@ -21,9 +21,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install image validator
-        run: python -m pip install --disable-pip-version-check Pillow==11.3.0
+        run: python -m pip install --disable-pip-version-check Pillow==11.3.0 PyYAML==6.0.2
       - name: Test dependency-free Python SDK
         run: python -m unittest discover -s clients/python/tests -v
+      - name: Validate OpenAPI contract
+        run: python tools/validate_openapi.py
+      - name: Verify Python SDK installation
+        run: python -m pip install --no-build-isolation --no-deps -e clients/python
       - name: Validate README references and animated demos
         run: python tools/validate_readme_assets.py
   test:

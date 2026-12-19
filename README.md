@@ -194,7 +194,7 @@ After starting the server, open `http://127.0.0.1:8080/` to use the Control Room
 
 ## Client integration
 
-The API contract is published as [OpenAPI 3.1](openapi/nexus.yaml). A synchronous Python SDK with no third-party dependencies covers ingestion, filtered event reads, replay, analytics, policy previews, incident workflows, and evidence verification.
+The API contract is published as [OpenAPI 3.1](openapi/nexus.yaml). A synchronous Python SDK with no third-party dependencies covers ingestion, filtered event reads, replay, analytics, policy previews, incident workflows, and evidence verification. Install it with `python -m pip install clients/python`.
 
 ```bash
 python -m unittest discover -s clients/python/tests -v

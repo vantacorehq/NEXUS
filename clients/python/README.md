@@ -2,6 +2,12 @@
 
 A synchronous, dependency-free Python client for the NEXUS HTTP API. Requires Python 3.10+ and uses only the standard library.
 
+## Install
+
+```bash
+python -m pip install clients/python
+```
+
 ## Quick start
 
 ```python
