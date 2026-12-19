@@ -897,7 +897,7 @@ mod tests {
         let mut store = Store::open(":memory:").unwrap();
         let mut event = sample("risky-source", "tenant-a");
         event.actor_id = None;
-        event.event_type = "payment.failed".into();
+        event.event_type = "payment.processed".into();
         event.cost_usd = 2_000.0;
         event.attributes.remove("provenance_verified");
         let policy = Policy {
