@@ -67,7 +67,13 @@ class NexusClient:
         try:
             with urlopen(request, timeout=self.timeout) as response:
                 raw = response.read()
-                return json.loads(raw.decode("utf-8")) if raw else None
+                if not raw:
+                    return None
+                decoded = raw.decode("utf-8")
+                try:
+                    return json.loads(decoded)
+                except json.JSONDecodeError:
+                    return decoded
         except HTTPError as error:
             raw = error.read()
             try:

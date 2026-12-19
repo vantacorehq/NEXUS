@@ -485,10 +485,32 @@ async fn metrics(
     let (open, acknowledged, resolved) =
         store.incident_status_counts_for_tenant(&authenticated.0).map_err(internal_error)?;
     let tenant = authenticated.0.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
-    let body = format!(
-        "# HELP nexus_events_total Persisted tenant events.\n# TYPE nexus_events_total counter\nnexus_events_total{{tenant=\"{tenant}\"}} {events}\n         # HELP nexus_attributed_cost_usd_total Attributed tenant cost in USD.\n# TYPE nexus_attributed_cost_usd_total counter\nnexus_attributed_cost_usd_total{{tenant=\"{tenant}\"}} {cost:.6}\n         # HELP nexus_policy_denials_total Persisted policy denials.\n# TYPE nexus_policy_denials_total counter\nnexus_policy_denials_total{{tenant=\"{tenant}\"}} {denials}\n         # HELP nexus_high_risk_events_total Persisted high-risk events.\n# TYPE nexus_high_risk_events_total counter\nnexus_high_risk_events_total{{tenant=\"{tenant}\"}} {high_risk}\n         # HELP nexus_incidents_open Current open incidents.\n# TYPE nexus_incidents_open gauge\nnexus_incidents_open{{tenant=\"{tenant}\"}} {open}\n         # HELP nexus_incidents_acknowledged Current acknowledged incidents.\n# TYPE nexus_incidents_acknowledged gauge\nnexus_incidents_acknowledged{{tenant=\"{tenant}\"}} {acknowledged}\n         # HELP nexus_incidents_resolved Current resolved incidents.\n# TYPE nexus_incidents_resolved gauge\nnexus_incidents_resolved{{tenant=\"{tenant}\"}} {resolved}\n"
-    );
-    Ok(([(axum::http::header::CONTENT_TYPE,
+    let body = format!(concat!(
+        "# HELP nexus_events_total Persisted tenant events.\\n",
+        "# TYPE nexus_events_total counter\\n",
+        "nexus_events_total{{tenant=\\\"{tenant}\\\"}} {events}\\n",
+        "# HELP nexus_attributed_cost_usd_total Attributed tenant cost in USD.\\n",
+        "# TYPE nexus_attributed_cost_usd_total counter\\n",
+        "nexus_attributed_cost_usd_total{{tenant=\\\"{tenant}\\\"}} {cost:.6}\\n",
+        "# HELP nexus_policy_denials_total Persisted policy denials.\\n",
+        "# TYPE nexus_policy_denials_total counter\\n",
+        "nexus_policy_denials_total{{tenant=\\\"{tenant}\\\"}} {denials}\\n",
+        "# HELP nexus_high_risk_events_total Persisted high-risk events.\\n",
+        "# TYPE nexus_high_risk_events_total counter\\n",
+        "nexus_high_risk_events_total{{tenant=\\\"{tenant}\\\"}} {high_risk}\\n",
+        "# HELP nexus_incidents_open Current open incidents.\\n",
+        "# TYPE nexus_incidents_open gauge\\n",
+        "nexus_incidents_open{{tenant=\\\"{tenant}\\\"}} {open}\\n",
+        "# HELP nexus_incidents_acknowledged Current acknowledged incidents.\\n",
+        "# TYPE nexus_incidents_acknowledged gauge\\n",
+        "nexus_incidents_acknowledged{{tenant=\\\"{tenant}\\\"}} {acknowledged}\\n",
+        "# HELP nexus_incidents_resolved Current resolved incidents.\\n",
+        "# TYPE nexus_incidents_resolved gauge\\n",
+        "nexus_incidents_resolved{{tenant=\\\"{tenant}\\\"}} {resolved}\\n"
+    ),
+        tenant=tenant, events=events, cost=cost, denials=denials,
+        high_risk=high_risk, open=open, acknowledged=acknowledged, resolved=resolved
+    );    Ok(([(axum::http::header::CONTENT_TYPE,
         HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"))], body).into_response())
 }
 

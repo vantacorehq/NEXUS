@@ -120,6 +120,12 @@ paths:
                         - { $ref: '#/components/schemas/EventView' }
                         - { type: object, properties: { sequence: { type: integer } } }
         '503': { $ref: '#/components/responses/Busy' }
+  /v1/metrics:
+    get:
+      summary: Tenant-scoped Prometheus metrics
+      responses:
+        '200': { description: Prometheus text exposition format }
+        '503': { description: Storage is busy }
   /v1/report:
     get:
       summary: Tenant operational report

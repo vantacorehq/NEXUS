@@ -63,6 +63,10 @@ Replays a tenant's accepted event history in evidence-ledger append order. Query
 
 The response contains `events`, `next_sequence`, and `has_more`. Pass the returned `next_sequence` as the next request's `after_sequence`. The cursor is exclusive: retrying a page with the previous cursor returns the same page, so consumers should advance their cursor only after processing the full response. Empty pages preserve the supplied cursor. Results are tenant-filtered and ordered by durable evidence sequence; sequence values are global ledger positions, so gaps are expected when other tenants have records. This endpoint is pull-based replay, not a push stream or a distributed consumer-offset service.
 
+## GET /v1/metrics
+
+Returns Prometheus text exposition metrics for the authenticated tenant only: event totals, attributed cost, policy denials, high-risk events, and incident status gauges. The route requires the normal tenant bearer token; it does not expose cross-tenant or global metrics.
+
 ## GET /v1/report
 
 Optional query parameter: `tenant`. The authenticated token is bound to exactly one tenant; omitting the parameter uses that tenant, while requesting another tenant returns `403`. Returns event count, attributed cost, policy denials, high-risk events, and the authenticated tenant's evidence-record count.

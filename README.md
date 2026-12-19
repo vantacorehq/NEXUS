@@ -188,6 +188,7 @@ curl -sS -X POST http://127.0.0.1:8080/v1/events \
 | <code>GET</code> | <code>/v1/events</code> | Filtered tenant event explorer |
 | <code>GET</code> | <code>/v1/events/replay</code> | Cursor-based durable event replay |
 | <code>GET</code> | <code>/v1/report</code> | Tenant-scoped operational aggregates |
+| <code>GET</code> | <code>/v1/metrics</code> | Authenticated tenant Prometheus metrics |
 | <code>GET</code> | <code>/v1/analytics</code> | Time-bounded event-type analytics |
 | <code>POST</code> | <code>/v1/policy/evaluate</code> | Non-persistent policy preview |
 | <code>GET</code> | <code>/v1/incidents</code> | Tenant incident queue |

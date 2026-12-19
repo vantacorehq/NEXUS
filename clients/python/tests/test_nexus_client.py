@@ -21,6 +21,11 @@ class FakeResponse:
     def read(self):
         return self.payload
 
+class FakeTextResponse(FakeResponse):
+    def __init__(self, text):
+        self.payload = text.encode()
+
+
 class NexusClientTests(unittest.TestCase):
     def setUp(self):
         self.client = NexusClient("http://127.0.0.1:8080/", TOKEN)
@@ -55,6 +60,11 @@ class NexusClientTests(unittest.TestCase):
         self.assertEqual(request.get_header("Content-type"), "application/json")
         self.assertEqual(json.loads(request.data), {"event_id": "evt-1"})
         self.assertEqual(result["accepted"], 1)
+
+    @patch("nexus_client.urlopen")
+    def test_metrics_returns_prometheus_text(self, mocked):
+        mocked.return_value = FakeTextResponse('nexus_events_total{tenant="acme"} 3\\n')
+        self.assertIn("nexus_events_total", self.client.metrics())
 
     @patch("nexus_client.urlopen")
     def test_boolean_filters_preserve_false(self, mocked):
