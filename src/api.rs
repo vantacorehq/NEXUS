@@ -6,7 +6,7 @@ use axum::{
     http::{header::AUTHORIZATION, HeaderValue, Request, StatusCode},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     extract::DefaultBodyLimit,
     Json, Router,
 };
@@ -226,6 +226,7 @@ fn router(state: ApiState) -> Router {
         .route("/events/replay", get(replay_events))
         .route("/report", get(report))
         .route("/analytics", get(analytics))
+        .route("/policy/evaluate", post(evaluate_policy))
         .route("/evidence/verify", get(verify))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
@@ -425,6 +426,20 @@ async fn report(
         high_risk_events,
         evidence_records_total,
     }))
+}
+
+async fn evaluate_policy(
+    State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
+    Json(mut event): Json<Event>,
+) -> Result<Json<crate::model::Decision>, (StatusCode, String)> {
+    if event.tenant_id != authenticated.0 {
+        return Err((StatusCode::FORBIDDEN, "event tenant_id does not match authenticated tenant".into()));
+    }
+    event.validate().map_err(|error| {
+        (StatusCode::UNPROCESSABLE_ENTITY, format!("event validation failed: {error}"))
+    })?;
+    Ok(Json(state.policy.evaluate(&event)))
 }
 
 async fn analytics(
@@ -710,6 +725,22 @@ mod tests {
             Method::GET, "/v1/events?min_risk=101", json!({})
         )).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn policy_evaluation_previews_decision_without_persisting_event() {
+        let (app, store) = test_router();
+        let mut payload: Value = event("preview-only");
+        payload["event_type"] = json!("credential.export");
+        let response = app.oneshot(authorized_request(
+            Method::POST, "/v1/policy/evaluate", payload
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let decision: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(decision["allowed"], false);
+        assert!(decision["reasons"].as_array().unwrap().iter().any(|reason| reason == "event_type_blocked"));
+        assert_eq!(store.lock().unwrap().event_count().unwrap(), 0);
     }
 
     #[tokio::test]
