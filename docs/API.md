@@ -75,6 +75,16 @@ Evaluates one event against the active server policy and returns the decision, r
 
 Returns tenant-scoped operational analytics grouped by event type. Optional `from` and `to` query parameters are inclusive positive Unix timestamps. The response includes event count, attributed cost, policy denials, high-risk event count, and up to 50 event-type groups ordered by volume. Groups and totals are calculated from the authenticated tenant's records only. This endpoint is an operational aggregate, not a statistical fraud model.
 
+## Incident lifecycle
+
+Events denied by policy or assigned a risk score of at least 70 automatically open a tenant-scoped incident in the same SQLite transaction as the event and evidence record. Critical severity starts at risk 90; high starts at 70; policy denials below 70 are medium.
+
+- `GET /v1/incidents?status=open&severity=high&limit=50&offset=0` lists the authenticated tenant's incidents.
+- `PATCH /v1/incidents/{incident_id}` updates status and/or assignee. Status transitions are `open → acknowledged → resolved`, with direct `open → resolved` and `resolved → open` reopening supported. A resolution note is required when resolving.
+- `GET /v1/incidents/{incident_id}/activity` returns the append-only lifecycle activity feed.
+
+Incident records and activity are tenant-scoped. Incident state transitions are stored transactionally. This is an operational workflow, not a replacement for an external identity provider or a multi-user authorization/assignment service.
+
 ## GET /v1/evidence/verify
 
 Recomputes the full shared chain and returns `valid` plus the authenticated tenant's evidence-record count. Global record counts and the chain head are not disclosed to tenant clients. Integrity failure returns `409`; preserve the database and investigate rather than rewriting evidence.

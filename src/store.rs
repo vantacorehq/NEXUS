@@ -896,6 +896,7 @@ mod tests {
     fn high_risk_allowed_events_open_high_severity_incidents() {
         let mut store = Store::open(":memory:").unwrap();
         let mut event = sample("risky-source", "tenant-a");
+        event.actor_id = None;
         event.cost_usd = 2_000.0;
         event.attributes.remove("provenance_verified");
         let decision = Policy::default().evaluate(&event);

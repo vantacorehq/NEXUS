@@ -1,12 +1,13 @@
 use crate::{Event, Policy, Store};
+use crate::model::{Incident, IncidentActivity};
 use anyhow::Context;
 use axum::{
     body::Body,
-    extract::{Extension, Query, State},
+    extract::{Extension, Path, Query, State},
     http::{header::AUTHORIZATION, HeaderValue, Request, StatusCode},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, patch, post},
     extract::DefaultBodyLimit,
     Json, Router,
 };
@@ -151,6 +152,21 @@ struct AnalyticsQuery {
     to: Option<i64>,
 }
 
+#[derive(Debug, Deserialize)]
+struct IncidentQuery {
+    status: Option<String>,
+    severity: Option<String>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct IncidentUpdate {
+    status: Option<String>,
+    assignee: Option<String>,
+    resolution: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 struct EventTypeMetric {
     event_type: String,
@@ -227,6 +243,9 @@ fn router(state: ApiState) -> Router {
         .route("/report", get(report))
         .route("/analytics", get(analytics))
         .route("/policy/evaluate", post(evaluate_policy))
+        .route("/incidents", get(list_incidents))
+        .route("/incidents/:incident_id", patch(update_incident))
+        .route("/incidents/:incident_id/activity", get(incident_activity))
         .route("/evidence/verify", get(verify))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
@@ -431,6 +450,75 @@ async fn report(
         high_risk_events,
         evidence_records_total,
     }))
+}
+
+async fn list_incidents(
+    State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
+    Query(query): Query<IncidentQuery>,
+) -> Result<Json<Vec<Incident>>, (StatusCode, String)> {
+    let limit = query.limit.unwrap_or(50);
+    let offset = query.offset.unwrap_or(0);
+    if !(1..=100).contains(&limit) || offset < 0
+        || query.status.as_deref().is_some_and(|value| !matches!(value, "open" | "acknowledged" | "resolved"))
+        || query.severity.as_deref().is_some_and(|value| !matches!(value, "medium" | "high" | "critical"))
+    {
+        return Err((StatusCode::BAD_REQUEST, "invalid incident filters or pagination".into()));
+    }
+    let store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
+    })?;
+    let incidents = store.incidents_for_tenant(
+        &authenticated.0, query.status.as_deref(), query.severity.as_deref(), limit, offset
+    ).map_err(internal_error)?;
+    Ok(Json(incidents))
+}
+
+async fn update_incident(
+    State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
+    Path(incident_id): Path<String>,
+    Json(update): Json<IncidentUpdate>,
+) -> Result<Json<Incident>, (StatusCode, String)> {
+    if update.status.is_none() && update.assignee.is_none() {
+        return Err((StatusCode::BAD_REQUEST, "status or assignee must be supplied".into()));
+    }
+    if update.status.as_deref().is_some_and(|value| !matches!(value, "open" | "acknowledged" | "resolved")) {
+        return Err((StatusCode::BAD_REQUEST, "status must be open, acknowledged, or resolved".into()));
+    }
+    if update.assignee.as_ref().is_some_and(|value| value.len() > 128)
+        || update.resolution.as_ref().is_some_and(|value| value.trim().is_empty() || value.len() > 2048)
+    {
+        return Err((StatusCode::BAD_REQUEST, "assignee must be at most 128 bytes and resolution 1..=2048 bytes".into()));
+    }
+    let mut store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
+    })?;
+    let incident = store.update_incident(
+        &authenticated.0, &incident_id, update.status.as_deref(),
+        update.assignee.as_deref(), update.resolution.as_deref()
+    ).map_err(|error| {
+        let message = error.to_string();
+        let status = if message == "incident not found" { StatusCode::NOT_FOUND }
+            else { StatusCode::UNPROCESSABLE_ENTITY };
+        (status, message)
+    })?;
+    Ok(Json(incident))
+}
+
+async fn incident_activity(
+    State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
+    Path(incident_id): Path<String>,
+) -> Result<Json<Vec<IncidentActivity>>, (StatusCode, String)> {
+    let store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
+    })?;
+    let activity = store.incident_activity_for_tenant(&authenticated.0, &incident_id).map_err(internal_error)?;
+    if activity.is_empty() {
+        return Err((StatusCode::NOT_FOUND, "incident not found".into()));
+    }
+    Ok(Json(activity))
 }
 
 async fn evaluate_policy(

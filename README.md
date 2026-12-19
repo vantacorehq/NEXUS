@@ -75,6 +75,7 @@ The animations below are deterministic demonstrations of the actual processing c
 | Recovery | Online SQLite snapshot, integrity verification, safe restore to a new path |
 | Control plane | CLI and authenticated HTTP API |
 | Reporting | Tenant-scoped event pages, cost totals, denials, high-risk counts, event-type analytics and time windows |
+| Incident response | Automatic incident detection, severity, assignment, acknowledgement, resolution, reopening, and activity history |
 
 ### Request lifecycle
 
