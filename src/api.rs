@@ -113,6 +113,28 @@ struct EventsResponse {
 }
 
 #[derive(Debug, Deserialize)]
+struct ReplayQuery {
+    after_sequence: Option<i64>,
+    limit: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+struct ReplayEventView {
+    sequence: i64,
+    event: Event,
+    decision: crate::model::Decision,
+}
+
+#[derive(Debug, Serialize)]
+struct ReplayResponse {
+    tenant_id: String,
+    after_sequence: i64,
+    next_sequence: i64,
+    has_more: bool,
+    events: Vec<ReplayEventView>,
+}
+
+#[derive(Debug, Deserialize)]
 struct ReportQuery {
     tenant: Option<String>,
 }
@@ -168,6 +190,7 @@ pub async fn serve(db: &str, bind: &str, policy: Policy) -> anyhow::Result<()> {
 fn router(state: ApiState) -> Router {
     let protected = Router::new()
         .route("/events", get(list_events).post(ingest))
+        .route("/events/replay", get(replay_events))
         .route("/report", get(report))
         .route("/evidence/verify", get(verify))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
@@ -295,6 +318,36 @@ async fn list_events(
     let records = store.events_for_tenant(&authenticated.0, limit, offset).map_err(internal_error)?;
     let events = records.into_iter().map(|(event, decision)| EventView { event, decision }).collect();
     Ok(Json(EventsResponse { tenant_id: authenticated.0, limit, offset, events }))
+}
+
+async fn replay_events(
+    State(state): State<ApiState>,
+    Extension(authenticated): Extension<AuthenticatedTenant>,
+    Query(query): Query<ReplayQuery>,
+) -> Result<Json<ReplayResponse>, (StatusCode, String)> {
+    let after_sequence = query.after_sequence.unwrap_or(0);
+    let limit = query.limit.unwrap_or(100);
+    if after_sequence < 0 || !(1..=500).contains(&limit) {
+        return Err((StatusCode::BAD_REQUEST, "after_sequence must be non-negative and limit must be 1..=500".into()));
+    }
+    let store = state.store.lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the same cursor".into())
+    })?;
+    let mut rows = store.replay_events_for_tenant(&authenticated.0, after_sequence, limit + 1)
+        .map_err(internal_error)?;
+    let has_more = rows.len() > limit as usize;
+    if has_more { rows.pop(); }
+    let next_sequence = rows.last().map(|row| row.0).unwrap_or(after_sequence);
+    let events = rows.into_iter().map(|(sequence, event, decision)| {
+        ReplayEventView { sequence, event, decision }
+    }).collect();
+    Ok(Json(ReplayResponse {
+        tenant_id: authenticated.0,
+        after_sequence,
+        next_sequence,
+        has_more,
+        events,
+    }))
 }
 
 async fn report(
@@ -500,6 +553,52 @@ mod tests {
         let parsed: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(parsed["events"].as_array().unwrap().len(), 1);
         assert_eq!(parsed["events"][0]["event"]["event_id"], "own-event");
+    }
+
+    #[tokio::test]
+    async fn replay_is_tenant_scoped_and_cursor_is_exclusive() {
+        let (app, store) = test_router();
+        let policy = Policy::default();
+        {
+            let mut store = store.lock().unwrap();
+            for (id, tenant) in [("replay-a1", "tenant-a"), ("replay-b1", "tenant-b"), ("replay-a2", "tenant-a")] {
+                let value = event(id);
+                let event = Event { tenant_id: tenant.to_string(), ..serde_json::from_value(value).unwrap() };
+                store.ingest(&event, &policy.evaluate(&event)).unwrap();
+            }
+        }
+        let response = app.clone().oneshot(authorized_request(
+            Method::GET, "/v1/events/replay?after_sequence=0&limit=1", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let first: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(first["events"].as_array().unwrap().len(), 1);
+        assert_eq!(first["events"][0]["event"]["event_id"], "replay-a1");
+        assert_eq!(first["has_more"], true);
+        let cursor = first["next_sequence"].as_i64().unwrap();
+        let response = app.oneshot(authorized_request(
+            Method::GET, &format!("/v1/events/replay?after_sequence={cursor}&limit=10"), json!({})
+        )).await.unwrap();
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let second: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(second["events"].as_array().unwrap().len(), 1);
+        assert_eq!(second["events"][0]["event"]["event_id"], "replay-a2");
+        assert_eq!(second["has_more"], false);
+        assert_eq!(second["events"][0]["event"]["tenant_id"], "tenant-a");
+    }
+
+    #[tokio::test]
+    async fn replay_rejects_invalid_cursor_and_limit() {
+        let (app, _) = test_router();
+        let response = app.clone().oneshot(authorized_request(
+            Method::GET, "/v1/events/replay?after_sequence=-1", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let response = app.oneshot(authorized_request(
+            Method::GET, "/v1/events/replay?limit=501", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

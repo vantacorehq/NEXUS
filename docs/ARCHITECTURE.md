@@ -45,3 +45,10 @@ The baseline scorer is deterministic and explainable. Missing or explicitly fals
 ## Integration boundaries
 
 Adapters for agent runtimes, commerce systems, social platforms, and data pipelines should translate source-specific records into the shared envelope. Identity resolution, graph correlation, distributed ingestion, and external anchoring are separate capabilities and are not claimed by the current local runtime.
+
+
+## Durable replay and bounded ingestion
+
+The authenticated `GET /v1/events/replay` endpoint reads persisted events in evidence append order using an exclusive sequence cursor. It is tenant-filtered and bounded to 500 records per page. A consumer can retry a page without skipping records by retaining its previous cursor until processing succeeds, then advancing to the returned `next_sequence`. The database remains the source of truth; replay does not introduce an in-memory queue or claim exactly-once downstream side effects. Consumers must make their own side effects idempotent and persist their cursor only after successful processing.
+
+HTTP ingestion is bounded by a 16 MiB body limit and 1,000 events per batch. The replay endpoint is bounded independently. The single-process API currently serializes SQLite access through one store mutex; it is a single-node deployment, not a horizontally scalable broker or replicated event fabric.

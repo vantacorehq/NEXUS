@@ -217,6 +217,39 @@ impl Store {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+    /// Read a tenant-scoped, append-order replay page after an evidence sequence.
+    /// The cursor is exclusive, so clients can safely retry a page after a failed delivery.
+    pub fn replay_events_for_tenant(
+        &self,
+        tenant_id: &str,
+        after_sequence: i64,
+        limit: i64,
+    ) -> anyhow::Result<Vec<(i64, Event, Decision)>> {
+        anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
+        anyhow::ensure!(after_sequence >= 0, "after_sequence cannot be negative");
+        anyhow::ensure!((1..=500).contains(&limit), "replay limit must be between 1 and 500");
+        let mut statement = self.conn.prepare(
+            "SELECT e.sequence,v.payload_json,v.decision_json
+             FROM evidence e
+             INNER JOIN events v ON v.tenant_id=e.tenant_id AND v.event_id=e.event_id
+             WHERE e.tenant_id=?1 AND e.sequence>?2
+             ORDER BY e.sequence ASC LIMIT ?3"
+        )?;
+        let rows = statement.query_map(params![tenant_id, after_sequence, limit], |row| {
+            let sequence: i64 = row.get(0)?;
+            let event_json: String = row.get(1)?;
+            let decision_json: String = row.get(2)?;
+            let event = serde_json::from_str(&event_json).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(error))
+            })?;
+            let decision = serde_json::from_str(&decision_json).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, Box::new(error))
+            })?;
+            Ok((sequence, event, decision))
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
     /// Return the evidence hash at an exact sequence for signed checkpoint comparison.
     pub fn evidence_hash_at_sequence(&self, sequence: i64) -> anyhow::Result<Option<String>> {
         anyhow::ensure!(sequence > 0, "evidence sequence must be positive");
@@ -508,6 +541,26 @@ mod tests {
         assert_eq!(page.len(), 1);
         assert_eq!(page[0].0.event_id, "newer");
         assert_eq!(store.events_for_tenant("alpha", 10, 0).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn replay_uses_exclusive_evidence_cursor_and_is_tenant_scoped() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        for (id, tenant) in [("alpha-one", "alpha"), ("beta-one", "beta"), ("alpha-two", "alpha")] {
+            let event = sample(id, tenant);
+            store.ingest(&event, &policy.evaluate(&event)).unwrap();
+        }
+        let first = store.replay_events_for_tenant("alpha", 0, 1).unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].1.event_id, "alpha-one");
+        let second = store.replay_events_for_tenant("alpha", first[0].0, 10).unwrap();
+        assert_eq!(second.len(), 1);
+        assert_eq!(second[0].1.event_id, "alpha-two");
+        assert!(store.replay_events_for_tenant("beta", 0, 10).unwrap()
+            .iter().all(|(_, event, _)| event.tenant_id == "beta"));
+        assert!(store.replay_events_for_tenant("alpha", -1, 10).is_err());
+        assert!(store.replay_events_for_tenant("alpha", 0, 501).is_err());
     }
 
     #[test]
