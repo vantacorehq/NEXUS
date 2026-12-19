@@ -474,7 +474,7 @@ impl Store {
         }
         let now = unix_now()?;
         let tx = self.conn.transaction()?;
-        let existing: Option<(String, Option<String>, Option<String>, Option<i64>)> = tx.query_row(
+        let existing: Option<ExistingIncidentState> = tx.query_row(
             "SELECT status,assignee,resolution,acknowledged_at FROM incidents
              WHERE tenant_id=?1 AND incident_id=?2",
             params![tenant_id,incident_id],
@@ -697,6 +697,12 @@ fn totals_query(conn: &Connection, tenant_id: Option<&str>) -> anyhow::Result<(i
         FROM events WHERE (?1 IS NULL OR tenant_id=?1)";
     Ok(conn.query_row(sql, [tenant_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?)
 }
+
+fn unix_now() -> anyhow::Result<i64> {
+    Ok(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64)
+}
+
+type ExistingIncidentState = (String, Option<String>, Option<String>, Option<i64>);
 
 #[cfg(test)]
 mod tests {
@@ -1107,6 +1113,3 @@ mod tests {
     }
 }
 
-fn unix_now() -> anyhow::Result<i64> {
-    Ok(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64)
-}
