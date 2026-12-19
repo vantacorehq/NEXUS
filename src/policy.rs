@@ -38,7 +38,7 @@ impl Policy {
             "blocked event types cannot contain empty values");
         let mut unique_keys = std::collections::HashSet::new();
         for (key_id, encoded_key) in &self.provenance_keys {
-            anyhow::ensure!(!key_id.trim().is_empty() && key_id.len() <= 128,
+            anyhow::ensure!(!key_id.trim().is_empty() && key_id.len() <= 128 && !key_id.chars().any(char::is_control),
                 "provenance key IDs must contain 1..=128 bytes");
             let key = decode_hex(encoded_key)
                 .ok_or_else(|| anyhow::anyhow!("provenance key {key_id} must be 64 hexadecimal characters"))?;

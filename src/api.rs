@@ -218,8 +218,8 @@ fn parse_tenant_tokens(raw_tokens: &str) -> anyhow::Result<HashMap<String, Strin
     anyhow::ensure!(!tenant_tokens.is_empty(), "at least one tenant token must be configured");
     let mut unique_tokens = std::collections::HashSet::new();
     for (tenant, token) in &tenant_tokens {
-        anyhow::ensure!(!tenant.trim().is_empty(), "tenant token map contains an empty tenant ID");
-        anyhow::ensure!(token.len() >= 32, "bearer token for tenant {tenant} must contain at least 32 bytes");
+        anyhow::ensure!(!tenant.trim().is_empty() && !tenant.chars().any(char::is_control), "tenant token map contains an empty or invalid tenant ID");
+        anyhow::ensure!(token.len() >= 32 && !token.chars().any(char::is_control), "bearer token for tenant {tenant} must contain at least 32 bytes and no control characters");
         anyhow::ensure!(unique_tokens.insert(token), "each tenant must have a distinct bearer token");
     }
     Ok(tenant_tokens)
@@ -241,8 +241,8 @@ pub async fn serve(db: &str, bind: &str, policy: Policy) -> anyhow::Result<()> {
     let app = router(state);
     let listener = TcpListener::bind(bind).await?;
     println!("NEXUS API listening on http://{bind}");
-    println!("Protected routes: POST /v1/events, GET /v1/report, GET /v1/evidence/verify");
-    println!("Health route: GET /healthz");
+    println!("Protected API: events, replay, analytics, policy preview, incidents, metrics, reports, evidence verification");
+    println!("Probes: GET /healthz (liveness), GET /readyz (storage readiness)");
     axum::serve(listener, app).await?;
     Ok(())
 }
