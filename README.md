@@ -68,7 +68,7 @@ The animations below are deterministic demonstrations of the actual processing c
 
 | Plane | Implemented behavior |
 |---|---|
-| Event boundary | Required-field validation, bounded attributes, tenant binding, tenant-scoped event IDs, atomic batches |
+| Event boundary | Required-field validation, bounded attributes, tenant binding, tenant-scoped event IDs, atomic batches, composable feed filters |
 | Decision core | Versioned policy, explainable risk score, stable reason codes |
 | Evidence core | SQLite WAL, transactional event + decision write, SHA-256 linked records |
 | Verification | Sequence continuity, previous-hash validation, payload hash recomputation |

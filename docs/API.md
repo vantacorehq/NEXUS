@@ -46,7 +46,7 @@ A successful response returns `accepted` and `denied` decision counts plus each 
 
 ## GET /v1/events
 
-Returns a tenant-scoped event page ordered by occurrence time descending, then event ID ascending.
+Returns a tenant-scoped event page ordered by occurrence time descending, then event ID ascending. Optional filters can be combined: `event_type` and `actor_id` are exact matches; `from` and `to` are inclusive positive Unix timestamps; `allowed` is `true` or `false`; `min_risk` is an inclusive score from 0 to 100.
 
 Query parameters:
 - `limit`: optional, default 50, range 1–100.

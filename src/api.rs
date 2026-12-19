@@ -96,6 +96,12 @@ struct VerifyResponse {
 struct EventsQuery {
     limit: Option<i64>,
     offset: Option<i64>,
+    event_type: Option<String>,
+    actor_id: Option<String>,
+    from: Option<i64>,
+    to: Option<i64>,
+    allowed: Option<bool>,
+    min_risk: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -340,10 +346,29 @@ async fn list_events(
     if !(1..=100).contains(&limit) || offset < 0 {
         return Err((StatusCode::BAD_REQUEST, "limit must be 1..=100 and offset must be non-negative".into()));
     }
+    if query.from.is_some_and(|value| value <= 0)
+        || query.to.is_some_and(|value| value <= 0)
+        || query.from.zip(query.to).is_some_and(|(from, to)| from > to)
+        || query.min_risk.is_some_and(|value| !(0..=100).contains(&value))
+        || query.event_type.as_ref().is_some_and(|value| value.trim().is_empty() || value.len() > 256)
+        || query.actor_id.as_ref().is_some_and(|value| value.trim().is_empty() || value.len() > 256)
+    {
+        return Err((StatusCode::BAD_REQUEST, "invalid event filter: timestamps must be positive and ordered, min_risk 0..=100, and event_type/actor_id must be 1..=256 bytes".into()));
+    }
     let store = state.store.try_lock().map_err(|_| {
         (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
     })?;
-    let records = store.events_for_tenant(&authenticated.0, limit, offset).map_err(internal_error)?;
+    let records = store.search_events_for_tenant(
+        &authenticated.0,
+        query.event_type.as_deref(),
+        query.actor_id.as_deref(),
+        query.from,
+        query.to,
+        query.allowed,
+        query.min_risk,
+        limit,
+        offset,
+    ).map_err(internal_error)?;
     let events = records.into_iter().map(|(event, decision)| EventView { event, decision }).collect();
     Ok(Json(EventsResponse { tenant_id: authenticated.0, limit, offset, events }))
 }
@@ -649,6 +674,42 @@ mod tests {
         assert_eq!(second["events"][0]["event"]["event_id"], "replay-a2");
         assert_eq!(second["has_more"], false);
         assert_eq!(second["events"][0]["event"]["tenant_id"], "tenant-a");
+    }
+
+    #[tokio::test]
+    async fn event_search_filters_are_composable_and_tenant_scoped() {
+        let (app, store) = test_router();
+        let policy = Policy::default();
+        {
+            let mut store = store.lock().unwrap();
+            let mut allowed: Event = serde_json::from_value(event("search-allowed")).unwrap();
+            allowed.event_type = "invoice.created".into();
+            allowed.actor_id = Some("actor-a".into());
+            allowed.occurred_at = 100;
+            let mut denied: Event = serde_json::from_value(event("search-denied")).unwrap();
+            denied.event_type = "invoice.created".into();
+            denied.actor_id = Some("actor-b".into());
+            denied.cost_usd = 5_000.0;
+            denied.occurred_at = 200;
+            let mut foreign = allowed.clone();
+            foreign.event_id = "search-foreign".into();
+            foreign.tenant_id = "tenant-b".into();
+            for value in [allowed, denied, foreign] {
+                store.ingest(&value, &policy.evaluate(&value)).unwrap();
+            }
+        }
+        let response = app.clone().oneshot(authorized_request(
+            Method::GET, "/v1/events?event_type=invoice.created&actor_id=actor-a&allowed=true&from=90&to=110", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let result: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(result["events"].as_array().unwrap().len(), 1);
+        assert_eq!(result["events"][0]["event"]["event_id"], "search-allowed");
+        let response = app.oneshot(authorized_request(
+            Method::GET, "/v1/events?min_risk=101", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

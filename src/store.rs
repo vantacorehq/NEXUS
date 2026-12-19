@@ -217,6 +217,50 @@ impl Store {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+    /// Search a tenant's event feed with bounded, composable filters.
+    pub fn search_events_for_tenant(
+        &self,
+        tenant_id: &str,
+        event_type: Option<&str>,
+        actor_id: Option<&str>,
+        from: Option<i64>,
+        to: Option<i64>,
+        allowed: Option<bool>,
+        min_risk: Option<i64>,
+        limit: i64,
+        offset: i64,
+    ) -> anyhow::Result<Vec<(Event, Decision)>> {
+        anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
+        anyhow::ensure!((1..=100).contains(&limit), "limit must be between 1 and 100");
+        anyhow::ensure!(offset >= 0, "offset cannot be negative");
+        let mut statement = self.conn.prepare(
+            "SELECT payload_json,decision_json FROM events
+             WHERE tenant_id=?1
+               AND (?2 IS NULL OR event_type=?2)
+               AND (?3 IS NULL OR actor_id=?3)
+               AND (?4 IS NULL OR occurred_at>=?4)
+               AND (?5 IS NULL OR occurred_at<=?5)
+               AND (?6 IS NULL OR json_extract(decision_json,'$.allowed')=?6)
+               AND (?7 IS NULL OR json_extract(decision_json,'$.risk_score')>=?7)
+             ORDER BY occurred_at DESC,event_id ASC LIMIT ?8 OFFSET ?9"
+        )?;
+        let rows = statement.query_map(
+            params![tenant_id, event_type, actor_id, from, to, allowed, min_risk, limit, offset],
+            |row| {
+                let event_json: String = row.get(0)?;
+                let decision_json: String = row.get(1)?;
+                let event = serde_json::from_str(&event_json).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error))
+                })?;
+                let decision = serde_json::from_str(&decision_json).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(error))
+                })?;
+                Ok((event, decision))
+            }
+        )?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
     /// Read a tenant-scoped, append-order replay page after an evidence sequence.
     /// The cursor is exclusive, so clients can safely retry a page after a failed delivery.
     pub fn replay_events_for_tenant(
