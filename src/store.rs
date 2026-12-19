@@ -816,7 +816,7 @@ mod tests {
         assert_eq!(migrated.evidence_count_for_tenant("tenant-a").unwrap(), 1);
         assert_eq!(migrated.verify_evidence_chain().unwrap().0, 1);
         let version: i64 = migrated.conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
     }
 
     #[test]
@@ -861,6 +861,50 @@ mod tests {
         connection.pragma_update(None, "user_version", 99).unwrap();
         drop(connection);
         assert!(Store::open(path.to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn denied_events_open_incidents_and_lifecycle_is_audited() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        let mut event = sample("incident-source", "tenant-a");
+        event.event_type = "credential.export".into();
+        let decision = policy.evaluate(&event);
+        assert!(!decision.allowed);
+        store.ingest(&event, &decision).unwrap();
+        let incidents = store.incidents_for_tenant("tenant-a", Some("open"), None, 10, 0).unwrap();
+        assert_eq!(incidents.len(), 1);
+        let incident_id = incidents[0].incident_id.clone();
+        assert_eq!(incidents[0].severity, "medium");
+        assert_eq!(store.incidents_for_tenant("tenant-b", None, None, 10, 0).unwrap().len(), 0);
+        assert!(store.update_incident("tenant-b", &incident_id, Some("acknowledged"), None, None).is_err());
+        let acknowledged = store.update_incident("tenant-a", &incident_id, Some("acknowledged"), Some("ops-team"), None).unwrap();
+        assert_eq!(acknowledged.status, "acknowledged");
+        assert_eq!(acknowledged.assignee.as_deref(), Some("ops-team"));
+        assert!(store.update_incident("tenant-a", &incident_id, Some("resolved"), None, None).is_err());
+        let resolved = store.update_incident("tenant-a", &incident_id, Some("resolved"), None, Some("Credential export blocked and access reviewed.")).unwrap();
+        assert_eq!(resolved.status, "resolved");
+        assert!(resolved.resolved_at.is_some());
+        let history = store.incident_activity_for_tenant("tenant-a", &incident_id).unwrap();
+        assert_eq!(history.len(), 3);
+        assert_eq!(history[0].action, "incident:opened");
+        assert_eq!(history[1].action, "status:open->acknowledged");
+        assert_eq!(history[2].action, "status:acknowledged->resolved");
+    }
+
+    #[test]
+    fn high_risk_allowed_events_open_high_severity_incidents() {
+        let mut store = Store::open(":memory:").unwrap();
+        let mut event = sample("risky-source", "tenant-a");
+        event.cost_usd = 2_000.0;
+        event.attributes.remove("provenance_verified");
+        let decision = Policy::default().evaluate(&event);
+        assert!(decision.allowed);
+        assert!(decision.risk_score >= 70);
+        store.ingest(&event, &decision).unwrap();
+        let incidents = store.incidents_for_tenant("tenant-a", None, Some("high"), 10, 0).unwrap();
+        assert_eq!(incidents.len(), 1);
+        assert_eq!(incidents[0].source_event_id, "risky-source");
     }
 
     #[test]
