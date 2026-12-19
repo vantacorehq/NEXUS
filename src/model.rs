@@ -92,10 +92,10 @@ mod tests {
     #[test]
     fn rejects_control_characters_in_identifiers_and_labels() {
         let mut event = valid_event();
-        event.tenant_id = "tenant-a\\nforged_metric".into();
+        event.tenant_id = "tenant-a\nforged_metric".into();
         assert!(event.validate().is_err());
         event.tenant_id = "tenant-a".into();
-        event.resource = "resource\\nforged".into();
+        event.resource = "resource\nforged".into();
         assert!(event.validate().is_err());
     }
 
