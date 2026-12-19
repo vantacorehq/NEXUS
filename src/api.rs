@@ -258,8 +258,11 @@ async fn authenticate(
     mut request: Request<Body>,
     next: Next,
 ) -> Response {
-    let supplied = request.headers().get(AUTHORIZATION).and_then(|v| v.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "));
+    let supplied = request.headers().get(AUTHORIZATION).and_then(|value| value.to_str().ok())
+        .and_then(|value| {
+            let (scheme, token) = value.split_once(' ')?;
+            (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
+        });
     let authenticated_tenant = supplied.and_then(|candidate| {
         state.tenant_tokens.iter().find_map(|(tenant, expected)| {
             let matches = candidate.len() == expected.len()
@@ -386,7 +389,7 @@ async fn replay_events(
     if after_sequence < 0 || !(1..=500).contains(&limit) {
         return Err((StatusCode::BAD_REQUEST, "after_sequence must be non-negative and limit must be 1..=500".into()));
     }
-    let store = state.store.lock().map_err(|_| {
+    let store = state.store.try_lock().map_err(|_| {
         (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the same cursor".into())
     })?;
     let mut rows = store.replay_events_for_tenant(&authenticated.0, after_sequence, limit + 1)
