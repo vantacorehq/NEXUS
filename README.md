@@ -320,4 +320,4 @@ Apache-2.0. See [LICENSE](LICENSE).
 
 ### Ordered event replay
 
-Consumers can page through persisted tenant events in append order using `GET /v1/events/replay?after_sequence=0&limit=100`. Process the complete page before advancing to the returned `next_sequence`; see [the API contract](docs/API.md#-get-v1eventsreplay) for retry semantics and cursor details.
+Consumers can page through persisted tenant events in append order using `GET /v1/events/replay?after_sequence=0&limit=100`. Process the complete page before advancing to the returned `next_sequence`; see [the API contract](docs/API.md#get-v1eventsreplay) for retry semantics and cursor details.

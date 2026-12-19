@@ -227,7 +227,7 @@ impl Store {
     ) -> anyhow::Result<Vec<(i64, Event, Decision)>> {
         anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
         anyhow::ensure!(after_sequence >= 0, "after_sequence cannot be negative");
-        anyhow::ensure!((1..=500).contains(&limit), "replay limit must be between 1 and 500");
+        anyhow::ensure!((1..=501).contains(&limit), "internal replay limit must be between 1 and 501");
         let mut statement = self.conn.prepare(
             "SELECT e.sequence,v.payload_json,v.decision_json
              FROM evidence e
@@ -560,7 +560,7 @@ mod tests {
         assert!(store.replay_events_for_tenant("beta", 0, 10).unwrap()
             .iter().all(|(_, event, _)| event.tenant_id == "beta"));
         assert!(store.replay_events_for_tenant("alpha", -1, 10).is_err());
-        assert!(store.replay_events_for_tenant("alpha", 0, 501).is_err());
+        assert!(store.replay_events_for_tenant("alpha", 0, 502).is_err());
     }
 
     #[test]
