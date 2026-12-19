@@ -3,5 +3,6 @@
   "require_actor": true,
   "max_event_cost_usd": 25.0,
   "blocked_event_types": ["guardrail.override", "credential.export"],
-  "deny_unverified_provenance": true
+  "deny_unverified_provenance": true,
+  "provenance_keys": {}
 }

@@ -1,13 +1,17 @@
 use crate::model::Event;
 
 pub fn score(event: &Event) -> u8 {
+    score_with_provenance(event, false)
+}
+
+pub fn score_with_provenance(event: &Event, provenance_verified: bool) -> u8 {
     let mut score: u16 = 0;
     let kind = event.event_type.to_ascii_lowercase();
     if kind.contains("failed") || kind.contains("denied") { score += 20; }
     if event.actor_id.as_deref().unwrap_or("").trim().is_empty() { score += 20; }
     if event.cost_usd > 100.0 { score += 15; }
     if event.cost_usd > 1_000.0 { score += 15; }
-    if event.attributes.get("provenance_verified").and_then(serde_json::Value::as_bool) != Some(true) { score += 30; }
+    if !provenance_verified { score += 30; }
     if event.attributes.get("source").and_then(serde_json::Value::as_str).is_none() { score += 10; }
     score.min(100) as u8
 }
@@ -24,7 +28,10 @@ mod tests {
     }
 
     #[test]
-    fn clean_event_has_zero_risk() { assert_eq!(score(&event()), 0); }
+    fn client_boolean_does_not_reduce_risk() { assert_eq!(score(&event()), 30); }
+
+    #[test]
+    fn trusted_provenance_reduces_risk() { assert_eq!(score_with_provenance(&event(), true), 0); }
 
     #[test]
     fn missing_provenance_is_treated_as_unverified() {
