@@ -2,7 +2,7 @@
 
 ## Local database
 
-NEXUS uses SQLite in WAL mode and automatically migrates schema version 1 databases to version 2. The migration preserves event payloads, decisions, evidence hashes, and global chain order while changing event identity to the `(tenant_id, event_id)` pair. Keep the database and its WAL sidecar files together while active. Use SQLite's online backup facilities rather than copying only the main database during writes.
+NEXUS uses SQLite in WAL mode and automatically migrates schema version 1 databases through schema version 3. The migrations preserve event payloads, decisions, evidence hashes, and global chain order while changing event identity to the `(tenant_id, event_id)` pair and adding tenant-scoped incident and activity tables. Keep the database and its WAL sidecar files together while active. Use SQLite's online backup facilities rather than copying only the main database during writes.
 
 ## Event contract
 

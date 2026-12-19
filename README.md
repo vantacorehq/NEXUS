@@ -94,7 +94,7 @@ flowchart LR
 
 ### Live Control Room
 
-The repository includes a responsive browser dashboard served directly by the NEXUS API. It is not a static mockup: it reads tenant-scoped reports and event pages, submits events through the authenticated ingestion endpoint, and runs full evidence-chain verification.
+The repository includes a responsive browser dashboard served directly by the NEXUS API. It is not a static mockup: it reads tenant-scoped reports, event pages and analytics, supports policy previews and event ingestion, manages incident assignment/status/investigation notes, and runs full evidence-chain verification.
 
 - **Dashboard:** `http://127.0.0.1:8080/` (also `/dashboard`)
 - **Connection:** the dashboard uses its own API origin; enter a tenant bearer token.
@@ -147,7 +147,8 @@ The CLI accepts one JSON event or an array of up to 10,000 events. A batch is al
     "guardrail.override",
     "credential.export"
   ],
-  "deny_unverified_provenance": false
+  "deny_unverified_provenance": false,
+  "provenance_keys": {}
 }
 ~~~
 
@@ -183,9 +184,15 @@ curl -sS -X POST http://127.0.0.1:8080/v1/events \
 | <code>GET</code> | <code>/</code> and <code>/dashboard</code> | Browser-based Control Room |
 | <code>GET</code> | <code>/healthz</code> | Public process liveness |
 | <code>GET</code> | <code>/readyz</code> | Public storage readiness probe |
-| <code>POST</code> | <code>/v1/events</code> | Atomic event or batch ingestion |
-| <code>GET</code> | <code>/v1/events?limit=50&offset=0</code> | Authenticated tenant's event page |
+| <code>POST</code> | <code>/v1/events</code> | Atomic, retry-safe event or batch ingestion |
+| <code>GET</code> | <code>/v1/events</code> | Filtered tenant event explorer |
+| <code>GET</code> | <code>/v1/events/replay</code> | Cursor-based durable event replay |
 | <code>GET</code> | <code>/v1/report</code> | Tenant-scoped operational aggregates |
+| <code>GET</code> | <code>/v1/analytics</code> | Time-bounded event-type analytics |
+| <code>POST</code> | <code>/v1/policy/evaluate</code> | Non-persistent policy preview |
+| <code>GET</code> | <code>/v1/incidents</code> | Tenant incident queue |
+| <code>PATCH</code> | <code>/v1/incidents/{incident_id}</code> | Assign, acknowledge, resolve, reopen |
+| <code>GET/POST</code> | <code>/v1/incidents/{incident_id}/activity</code> | Read history and append investigation notes |
 | <code>GET</code> | <code>/v1/evidence/verify</code> | Recompute the evidence chain |
 
 All <code>/v1/*</code> routes require a tenant-bound bearer token and are subject to a per-tenant request limit (default 600 per minute; HTTP `429` includes `Retry-After`). The authenticated tenant is enforced server-side; callers cannot choose another tenant for event listing or reports. Evidence verification checks the shared chain but returns only the authenticated tenant's record count, not global chain metadata. Request bodies are capped at 16 MiB and API batches at 1,000 events.

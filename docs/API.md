@@ -8,7 +8,7 @@ All `/v1/*` routes require:
 Authorization: Bearer <tenant-specific-token>
 ```
 
-The server accepts `NEXUS_TENANT_TOKENS_FILE` (preferred for mounted secrets) or `NEXUS_TENANT_TOKENS`, containing a JSON object mapping tenant IDs to distinct bearer tokens of at least 32 bytes. The file setting takes precedence when both are configured. Tokens are compared in constant time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The health endpoint is intentionally unauthenticated for liveness probes. Authenticated tenant requests are limited by a per-process sliding window, defaulting to 600 requests per tenant per 60 seconds; configure `NEXUS_RATE_LIMIT_PER_MINUTE` at startup. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
+The server accepts `NEXUS_TENANT_TOKENS_FILE` (preferred for mounted secrets) or `NEXUS_TENANT_TOKENS`, containing a JSON object mapping tenant IDs to distinct bearer tokens of at least 32 bytes. The file setting takes precedence when both are configured. Tokens are compared in constant time. The HTTP body limit is 16 MiB; the batch limit is 1,000 events. The `/healthz` liveness and `/readyz` storage-readiness probes are intentionally unauthenticated. Authenticated tenant requests are limited by a per-process sliding window, defaulting to 600 requests per tenant per 60 seconds; configure `NEXUS_RATE_LIMIT_PER_MINUTE` at startup. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
 
 ## Browser Control Room
 
@@ -19,7 +19,7 @@ The API serves the self-contained operational dashboard at `GET /` and `GET /das
 - submit a single event through the normal validation, policy, and atomic evidence path;
 - trigger a full evidence-chain verification and display the authenticated tenant's record count; global chain metadata is not exposed.
 
-The bearer token is held in browser `sessionStorage` for the current tab and can be cleared with **Clear session**. The dashboard deliberately uses same-origin requests; it does not configure permissive cross-origin access. Serve the API and dashboard behind HTTPS when used beyond a local development environment.
+The bearer token is held in browser `sessionStorage` for the current tab and can be cleared with **Clear session**. The dashboard includes event search, analytics, policy preview, incident assignment and lifecycle actions, investigation notes, and evidence verification. It deliberately uses same-origin requests; it does not configure permissive cross-origin access. Serve the API and dashboard behind HTTPS when used beyond a local development environment.
 
 ## GET /healthz
 
@@ -33,12 +33,12 @@ Returns `200` when the process is responsive:
 
 Accepts one event object or an array of event objects. Maximum batch size: 1,000. Event fields and size limits are defined in [Operations](OPERATIONS.md).
 
-A successful response returns `accepted` and `denied` decision counts plus each event's ID, policy result, risk score, reason codes, policy version, and evidence hash. A policy denial is a successfully recorded decision, not a failed HTTP request.
+A successful response returns `accepted` and `denied` decision counts plus each event's ID, policy result, risk score, reason codes, policy version, and evidence hash. A policy denial is a successfully recorded decision, not a failed HTTP request. Exact HTTP retries return the original evidence hash without creating a second event; reusing the ID with changed content returns `409`.
 
 - `400`: malformed JSON or empty batch.
 - `401`: missing or invalid bearer token.
 - `403`: the authenticated tenant attempts to ingest or query another tenant.
-- `409`: duplicate event ID within the authenticated tenant or database conflict; transaction is rolled back.
+- `409`: an event ID was reused with a different committed payload, duplicate IDs appeared inside one batch, or a database conflict occurred; the transaction is rolled back.
 - `413`: batch exceeds the limit.
 - `422`: event validation failed; no batch records are persisted.
 - `429`: the authenticated tenant exceeded its configured request window; `Retry-After` indicates when capacity is expected to return.

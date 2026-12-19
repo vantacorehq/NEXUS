@@ -21,7 +21,7 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 - Policy decisions are persisted alongside the event they evaluate.
 
 ## Explicit limitations
-- The HTTP API uses distinct tenant-bound bearer tokens and enforces tenant scope on ingestion and reports. It does not provide token rotation, TLS termination, rate limiting, or encryption-at-rest.
+- The HTTP API uses distinct tenant-bound bearer tokens and enforces tenant scope on ingestion and reports. It does not provide token rotation, TLS termination, encryption-at-rest, or distributed rate limiting; the implemented request limiter is process-local.
 - The local database has no external key management, HSM integration, or automated remote checkpoint anchoring. Provenance HMAC secrets are shared secrets and do not provide non-repudiation.
 - SHA-256 chaining provides tamper evidence, not non-repudiation.
 - Risk scoring is a transparent baseline, not a trained fraud or abuse classifier.
@@ -29,4 +29,4 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 - Incident lifecycle activity is application-append-only but is not part of the SHA-256 event evidence chain; privileged database access can alter it.
 
 ## Production hardening path
-Introduce tenant-scoped credentials and authorization, key-backed signatures, external chain-head anchoring, retention controls, versioned schema migrations, observability, and load-tested streaming adapters before exposing this runtime to untrusted networks.
+Introduce per-user identity and authorization, asymmetric producer signatures where non-repudiation is required, external chain-head anchoring, retention controls, centralized observability, and load-tested streaming adapters before exposing this runtime to untrusted networks.
