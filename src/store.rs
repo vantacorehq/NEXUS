@@ -516,8 +516,8 @@ mod tests {
         }
         let rows = store.event_type_analytics("tenant-a", Some(150), None).unwrap();
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].0, "payment.failed");
-        assert_eq!(rows[0].1, 1);
+        assert_eq!(rows[0].event_type, "payment.failed");
+        assert_eq!(rows[0].events, 1);
         assert!(store.event_type_analytics("tenant-a", Some(300), Some(100)).is_err());
     }
 
