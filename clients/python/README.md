@@ -21,6 +21,18 @@ except NexusAPIError as error:
     print(error.status_code, error, error.retry_after)
 ```
 
+## Signing trusted source events
+
+Configure a unique 32-byte HMAC secret for each trusted producer in the server policy. Keep the secret out of source control and pass it to the SDK from a secret manager or protected environment variable:
+
+```python
+from nexus_client import sign_event
+signed = sign_event(event, key_id="billing-prod", secret_hex=provenance_secret)
+client.ingest(signed)
+```
+
+The `provenance_verified` boolean is not trusted. HMAC is shared-secret authentication, not non-repudiation.
+
 ## Supported operations
 
 - Atomic event ingestion and policy preview

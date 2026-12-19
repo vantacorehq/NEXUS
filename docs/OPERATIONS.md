@@ -53,3 +53,12 @@ The HTTP API accepts request bodies up to 16 MiB and batches up to 1,000 events.
 ## Evidence verification cost
 
 CLI and API chain verification read evidence rows sequentially and recompute each hash without loading the entire ledger into memory. Verification time remains linear in the number of records. Reports use a database count query rather than materializing the evidence chain.
+
+
+## Trusted provenance attestations
+
+When `deny_unverified_provenance` is enabled, NEXUS requires an HMAC-SHA256 attestation from a configured source key. Generate a distinct 32-byte key per trusted producer with `openssl rand -hex 32`, store it in a protected policy file under `provenance_keys` using a stable key ID, and distribute the same secret only to that producer. Protect the policy file with restrictive filesystem permissions and never commit real keys.
+
+Producers sign the complete event envelope using compact UTF-8 JSON with recursively sorted object keys, excluding `attributes.provenance_signature` and the legacy `attributes.provenance_verified` flag. The event carries `attributes.provenance_key_id` and the lowercase hex HMAC in `attributes.provenance_signature`. The Python SDK provides `sign_event(event, key_id=..., secret_hex=...)`. The boolean flag is not trusted and cannot satisfy provenance policy.
+
+HMAC uses a shared secret: every holder can create valid attestations. It provides source authentication within the trust boundary, not non-repudiation. Rotate keys by introducing a new key ID, migrating producers, then removing the old key.

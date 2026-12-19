@@ -11,7 +11,7 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 
 ## Controls implemented
 - Required-field and numeric validation before persistence.
-- Missing provenance is treated as unverified by the baseline risk scorer; policies can require verified provenance for allow decisions.
+- Provenance is accepted only when an HMAC-SHA256 signature validates against an operator-configured source key; client-controlled boolean flags are ignored.
 - Parameterized SQL statements.
 - SQLite transactions keep event and evidence writes atomic.
 - Composite tenant/event identifiers prevent duplicate ingestion within a tenant without allowing one tenant to reserve another tenant's source IDs.
@@ -22,10 +22,11 @@ Ingestion input is untrusted, including identifiers, timestamps, attributes, and
 
 ## Explicit limitations
 - The HTTP API uses distinct tenant-bound bearer tokens and enforces tenant scope on ingestion and reports. It does not provide token rotation, TLS termination, rate limiting, or encryption-at-rest.
-- The local database has no external key management, HSM integration, or automated remote checkpoint anchoring.
+- The local database has no external key management, HSM integration, or automated remote checkpoint anchoring. Provenance HMAC secrets are shared secrets and do not provide non-repudiation.
 - SHA-256 chaining provides tamper evidence, not non-repudiation.
 - Risk scoring is a transparent baseline, not a trained fraud or abuse classifier.
-- Operators must protect policy files and database backups with host-level access controls.
+- Operators must protect policy files, provenance HMAC keys, and database backups with host-level access controls.
+- Incident lifecycle activity is application-append-only but is not part of the SHA-256 event evidence chain; privileged database access can alter it.
 
 ## Production hardening path
 Introduce tenant-scoped credentials and authorization, key-backed signatures, external chain-head anchoring, retention controls, versioned schema migrations, observability, and load-tested streaming adapters before exposing this runtime to untrusted networks.

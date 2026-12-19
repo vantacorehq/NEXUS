@@ -294,7 +294,10 @@ components:
         resource: { type: string, maxLength: 2048 }
         occurred_at: { type: integer, minimum: 1, description: Unix timestamp in seconds }
         cost_usd: { type: number, minimum: 0, default: 0 }
-        attributes: { type: object, additionalProperties: true }
+        attributes:
+          type: object
+          description: Source metadata. Provenance verification requires provenance_key_id and provenance_signature; provenance_verified is ignored.
+          additionalProperties: true
     Decision:
       type: object
       properties:

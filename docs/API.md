@@ -69,7 +69,7 @@ Optional query parameter: `tenant`. The authenticated token is bound to exactly 
 
 ## POST /v1/policy/evaluate
 
-Evaluates one event against the active server policy and returns the decision, risk score, policy version, and reason codes without writing the event or evidence ledger. The event tenant must match the authenticated tenant. This is a preview only; ingestion revalidates and evaluates the event again at commit time.
+Evaluates one event against the active server policy and returns the decision, risk score, policy version, and reason codes without writing the event or evidence ledger. The event tenant must match the authenticated tenant. This is a preview only; ingestion revalidates and evaluates the event again at commit time. Provenance is verified only by HMAC-SHA256 using a trusted `provenance_key_id` and `provenance_signature` in event attributes; the legacy client-controlled `provenance_verified` boolean is ignored.
 
 ## GET /readyz
 

@@ -147,11 +147,11 @@ The CLI accepts one JSON event or an array of up to 10,000 events. A batch is al
     "guardrail.override",
     "credential.export"
   ],
-  "deny_unverified_provenance": true
+  "deny_unverified_provenance": false
 }
 ~~~
 
-Each decision records the policy version, allow/deny outcome, risk score, and machine-readable reason codes. The baseline risk score is transparent and rule-based; it is not a trained fraud or abuse classifier.
+Each decision records the policy version, allow/deny outcome, risk score, and machine-readable reason codes. The baseline risk score is transparent and rule-based; it is not a trained fraud or abuse classifier. Client-supplied `provenance_verified` booleans are ignored. Trusted provenance requires a valid HMAC-SHA256 signature from a key configured in the server policy; the Python SDK exposes `sign_event()` for this purpose.
 
 ## HTTP control plane
 
