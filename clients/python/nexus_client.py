@@ -69,6 +69,9 @@ class NexusClient:
     def replay(self, *, after_sequence: int = 0, limit: int = 100) -> dict[str, Any]:
         return self._request("GET", "/v1/events/replay", params={"after_sequence": after_sequence, "limit": limit})
 
+    def ready(self) -> dict[str, Any]:
+        return self._request("GET", "/readyz")
+
     def report(self) -> dict[str, Any]:
         return self._request("GET", "/v1/report")
 

@@ -71,6 +71,10 @@ Optional query parameter: `tenant`. The authenticated token is bound to exactly 
 
 Evaluates one event against the active server policy and returns the decision, risk score, policy version, and reason codes without writing the event or evidence ledger. The event tenant must match the authenticated tenant. This is a preview only; ingestion revalidates and evaluates the event again at commit time.
 
+## GET /readyz
+
+Public readiness probe. It executes a lightweight SQLite query and returns `503` when the store is busy or unavailable. `/healthz` remains a process-liveness probe and does not depend on storage.
+
 ## GET /v1/analytics
 
 Returns tenant-scoped operational analytics grouped by event type. Optional `from` and `to` query parameters are inclusive positive Unix timestamps. The response includes event count, attributed cost, policy denials, high-risk event count, and up to 50 event-type groups ordered by volume. Groups and totals are calculated from the authenticated tenant's records only. This endpoint is an operational aggregate, not a statistical fraud model.

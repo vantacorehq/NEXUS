@@ -16,7 +16,7 @@ Policy denials are stored rather than discarded. The CLI reports ALLOW or DENY, 
 
 ## Container deployment
 
-The repository ships a non-root Docker image and a hardened Compose service. Compose mounts the tenant-token JSON as a container secret, persists `/var/lib/nexus` in a named volume, binds host access to `127.0.0.1:8080`, drops Linux capabilities, and uses a read-only root filesystem. Use a trusted TLS reverse proxy for remote clients. The token secret file must be readable by the container process and protected on the host.
+The repository ships a non-root Docker image and a hardened Compose service. Container health uses `/readyz`, which checks process responsiveness and SQLite availability; `/healthz` is a liveness-only probe. Compose mounts the tenant-token JSON as a container secret, persists `/var/lib/nexus` in a named volume, binds host access to `127.0.0.1:8080`, drops Linux capabilities, and uses a read-only root filesystem. Use a trusted TLS reverse proxy for remote clients. The token secret file must be readable by the container process and protected on the host.
 
 ## Signed evidence checkpoints
 

@@ -22,6 +22,13 @@ paths:
                 properties:
                   status: { type: string, const: ok }
                   service: { type: string, const: nexus }
+  /readyz:
+    get:
+      security: []
+      summary: Process and storage readiness
+      responses:
+        '200': { description: SQLite is ready }
+        '503': { description: Storage is busy or unavailable }
   /:
     get:
       security: []

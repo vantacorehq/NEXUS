@@ -182,6 +182,7 @@ curl -sS -X POST http://127.0.0.1:8080/v1/events \
 |---|---|---|
 | <code>GET</code> | <code>/</code> and <code>/dashboard</code> | Browser-based Control Room |
 | <code>GET</code> | <code>/healthz</code> | Public process liveness |
+| <code>GET</code> | <code>/readyz</code> | Public storage readiness probe |
 | <code>POST</code> | <code>/v1/events</code> | Atomic event or batch ingestion |
 | <code>GET</code> | <code>/v1/events?limit=50&offset=0</code> | Authenticated tenant's event page |
 | <code>GET</code> | <code>/v1/report</code> | Tenant-scoped operational aggregates |
