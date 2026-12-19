@@ -621,6 +621,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn bearer_authentication_scheme_is_case_insensitive() {
+        let (app, _) = test_router();
+        let response = app.oneshot(
+            Request::builder()
+                .uri("/v1/report")
+                .header(AUTHORIZATION, format!("bearer {}", "t".repeat(40)))
+                .body(Body::empty())
+                .unwrap()
+        ).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
     async fn protected_routes_reject_missing_token() {
         let (app, _) = test_router();
         let response = app.oneshot(
