@@ -5,6 +5,26 @@ use std::{fs, io::Write, path::Path};
 
 pub struct Store { conn: Connection }
 
+pub struct EventSearchFilter<'a> {
+    pub event_type: Option<&'a str>,
+    pub actor_id: Option<&'a str>,
+    pub from: Option<i64>,
+    pub to: Option<i64>,
+    pub allowed: Option<bool>,
+    pub min_risk: Option<i64>,
+    pub limit: i64,
+    pub offset: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct EventTypeMetric {
+    pub event_type: String,
+    pub events: i64,
+    pub attributed_cost_usd: f64,
+    pub policy_denials: i64,
+    pub high_risk_events: i64,
+}
+
 impl Store {
     pub fn open(path: &str) -> anyhow::Result<Self> {
         let conn = Connection::open(path)?;
@@ -221,18 +241,11 @@ impl Store {
     pub fn search_events_for_tenant(
         &self,
         tenant_id: &str,
-        event_type: Option<&str>,
-        actor_id: Option<&str>,
-        from: Option<i64>,
-        to: Option<i64>,
-        allowed: Option<bool>,
-        min_risk: Option<i64>,
-        limit: i64,
-        offset: i64,
+        filter: &EventSearchFilter<'_>,
     ) -> anyhow::Result<Vec<(Event, Decision)>> {
         anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
-        anyhow::ensure!((1..=100).contains(&limit), "limit must be between 1 and 100");
-        anyhow::ensure!(offset >= 0, "offset cannot be negative");
+        anyhow::ensure!((1..=100).contains(&filter.limit), "limit must be between 1 and 100");
+        anyhow::ensure!(filter.offset >= 0, "offset cannot be negative");
         let mut statement = self.conn.prepare(
             "SELECT payload_json,decision_json FROM events
              WHERE tenant_id=?1
@@ -245,7 +258,7 @@ impl Store {
              ORDER BY occurred_at DESC,event_id ASC LIMIT ?8 OFFSET ?9"
         )?;
         let rows = statement.query_map(
-            params![tenant_id, event_type, actor_id, from, to, allowed, min_risk, limit, offset],
+            params![tenant_id, filter.event_type, filter.actor_id, filter.from, filter.to, filter.allowed, filter.min_risk, filter.limit, filter.offset],
             |row| {
                 let event_json: String = row.get(0)?;
                 let decision_json: String = row.get(1)?;
@@ -354,7 +367,7 @@ impl Store {
         tenant_id: &str,
         from: Option<i64>,
         to: Option<i64>,
-    ) -> anyhow::Result<Vec<(String, i64, f64, i64, i64)>> {
+    ) -> anyhow::Result<Vec<EventTypeMetric>> {
         anyhow::ensure!(!tenant_id.trim().is_empty(), "tenant_id cannot be empty");
         anyhow::ensure!(from.is_none_or(|value| value > 0), "from timestamp must be positive");
         anyhow::ensure!(to.is_none_or(|value| value > 0), "to timestamp must be positive");
@@ -369,7 +382,7 @@ impl Store {
              GROUP BY event_type ORDER BY COUNT(*) DESC, event_type ASC LIMIT 50"
         )?;
         let rows = statement.query_map(params![tenant_id, from, to], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+            Ok(EventTypeMetric { event_type: row.get(0)?, events: row.get(1)?, attributed_cost_usd: row.get(2)?, policy_denials: row.get(3)?, high_risk_events: row.get(4)? })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }

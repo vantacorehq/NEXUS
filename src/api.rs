@@ -361,14 +361,16 @@ async fn list_events(
     })?;
     let records = store.search_events_for_tenant(
         &authenticated.0,
-        query.event_type.as_deref(),
-        query.actor_id.as_deref(),
-        query.from,
-        query.to,
-        query.allowed,
-        query.min_risk,
-        limit,
-        offset,
+        &crate::store::EventSearchFilter {
+            event_type: query.event_type.as_deref(),
+            actor_id: query.actor_id.as_deref(),
+            from: query.from,
+            to: query.to,
+            allowed: query.allowed,
+            min_risk: query.min_risk,
+            limit,
+            offset,
+        },
     ).map_err(internal_error)?;
     let events = records.into_iter().map(|(event, decision)| EventView { event, decision }).collect();
     Ok(Json(EventsResponse { tenant_id: authenticated.0, limit, offset, events }))
@@ -431,7 +433,7 @@ async fn report(
 async fn evaluate_policy(
     State(state): State<ApiState>,
     Extension(authenticated): Extension<AuthenticatedTenant>,
-    Json(mut event): Json<Event>,
+    Json(event): Json<Event>,
 ) -> Result<Json<crate::model::Decision>, (StatusCode, String)> {
     if event.tenant_id != authenticated.0 {
         return Err((StatusCode::FORBIDDEN, "event tenant_id does not match authenticated tenant".into()));
@@ -459,11 +461,12 @@ async fn analytics(
     let (event_count, attributed_cost_usd, policy_denials, high_risk_events) =
         store.totals_for_tenant_window(&authenticated.0, query.from, query.to).map_err(internal_error)?;
     let grouped = store.event_type_analytics(&authenticated.0, query.from, query.to).map_err(internal_error)?;
-    let event_types = grouped.into_iter().map(|(event_type, events, cost, denials, high_risk)| {
-        EventTypeMetric {
-            event_type, events, attributed_cost_usd: cost,
-            policy_denials: denials, high_risk_events: high_risk,
-        }
+    let event_types = grouped.into_iter().map(|metric| EventTypeMetric {
+        event_type: metric.event_type,
+        events: metric.events,
+        attributed_cost_usd: metric.attributed_cost_usd,
+        policy_denials: metric.policy_denials,
+        high_risk_events: metric.high_risk_events,
     }).collect();
     Ok(Json(AnalyticsResponse {
         tenant_id: authenticated.0,
