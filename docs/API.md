@@ -42,6 +42,7 @@ A successful response returns `accepted` and `denied` decision counts plus each 
 - `413`: batch exceeds the limit.
 - `422`: event validation failed; no batch records are persisted.
 - `429`: the authenticated tenant exceeded its configured request window; `Retry-After` indicates when capacity is expected to return.
+- `503`: the single-process SQLite store is busy; retry the same request. Replay clients must not advance their cursor after a failed request.
 
 ## GET /v1/events
 

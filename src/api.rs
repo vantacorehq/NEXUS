@@ -279,9 +279,9 @@ async fn ingest(
     }
     let batch = events.iter().map(|event| (event.clone(), state.policy.evaluate(event))).collect::<Vec<_>>();
     let hashes = {
-        let mut store = state.store.lock().map_err(|_| {
-            (StatusCode::INTERNAL_SERVER_ERROR, "database lock is unavailable".into())
-        })?;
+        let mut store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
+    })?;
         store.ingest_batch(&batch).map_err(|e| {
             (StatusCode::CONFLICT, format!("atomic ingestion rejected: {e}"))
         })?
@@ -312,8 +312,8 @@ async fn list_events(
     if !(1..=100).contains(&limit) || offset < 0 {
         return Err((StatusCode::BAD_REQUEST, "limit must be 1..=100 and offset must be non-negative".into()));
     }
-    let store = state.store.lock().map_err(|_| {
-        (StatusCode::INTERNAL_SERVER_ERROR, "database lock is unavailable".into())
+    let store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
     })?;
     let records = store.events_for_tenant(&authenticated.0, limit, offset).map_err(internal_error)?;
     let events = records.into_iter().map(|(event, decision)| EventView { event, decision }).collect();
@@ -358,8 +358,8 @@ async fn report(
     if query.tenant.as_deref().is_some_and(|tenant| tenant != authenticated.0) {
         return Err((StatusCode::FORBIDDEN, "requested tenant does not match authenticated tenant".into()));
     }
-    let store = state.store.lock().map_err(|_| {
-        (StatusCode::INTERNAL_SERVER_ERROR, "database lock is unavailable".into())
+    let store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
     })?;
     let (event_count, attributed_cost_usd, policy_denials, high_risk_events) =
         store.totals_for_tenant(&authenticated.0).map_err(internal_error)?;
@@ -378,8 +378,8 @@ async fn verify(
     State(state): State<ApiState>,
     Extension(authenticated): Extension<AuthenticatedTenant>,
 ) -> Result<Json<VerifyResponse>, (StatusCode, String)> {
-    let store = state.store.lock().map_err(|_| {
-        (StatusCode::INTERNAL_SERVER_ERROR, "database lock is unavailable".into())
+    let store = state.store.try_lock().map_err(|_| {
+        (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
     })?;
     store.verify_evidence_chain().map_err(|e| {
         (StatusCode::CONFLICT, format!("evidence integrity verification failed: {e}"))
