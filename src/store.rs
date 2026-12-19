@@ -159,6 +159,48 @@ impl Store {
         Ok(hashes)
     }
 
+    /// Persist a batch idempotently for HTTP clients retrying after uncertain delivery.
+    /// An existing tenant/event ID is accepted only when the serialized event and decision match.
+    pub fn ingest_batch_idempotent(
+        &mut self,
+        batch: &[(Event, Decision)],
+    ) -> anyhow::Result<Vec<String>> {
+        anyhow::ensure!(!batch.is_empty(), "batch cannot be empty");
+        let mut ids = std::collections::HashSet::with_capacity(batch.len());
+        for (event, _) in batch {
+            event.validate()?;
+            anyhow::ensure!(
+                ids.insert((event.tenant_id.as_str(), event.event_id.as_str())),
+                "duplicate event_id inside batch for tenant {}: {}",
+                event.tenant_id, event.event_id
+            );
+        }
+        let tx = self.conn.transaction()?;
+        let mut hashes = Vec::with_capacity(batch.len());
+        for (event, decision) in batch {
+            let payload = serde_json::to_string(event)?;
+            let decision_json = serde_json::to_string(decision)?;
+            let existing: Option<(String, String, String)> = tx.query_row(
+                "SELECT e.payload_json,e.decision_json,v.hash
+                 FROM events e INNER JOIN evidence v
+                   ON v.tenant_id=e.tenant_id AND v.event_id=e.event_id
+                 WHERE e.tenant_id=?1 AND e.event_id=?2",
+                params![event.tenant_id,event.event_id],
+                |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?))
+            ).optional()?;
+            if let Some((stored_payload,stored_decision,hash)) = existing {
+                anyhow::ensure!(stored_payload == payload && stored_decision == decision_json,
+                    "idempotency conflict for tenant {} event_id {}: payload differs from committed event",
+                    event.tenant_id,event.event_id);
+                hashes.push(hash);
+            } else {
+                hashes.push(insert_one(&tx,event,decision)?);
+            }
+        }
+        tx.commit()?;
+        Ok(hashes)
+    }
+
     /// Create a consistent, standalone SQLite snapshot and verify it before returning.
     pub fn backup_to(&self, destination: &Path) -> anyhow::Result<(i64, Option<String>)> {
         ensure_destination_available(destination)?;
@@ -867,6 +909,24 @@ mod tests {
         connection.pragma_update(None, "user_version", 99).unwrap();
         drop(connection);
         assert!(Store::open(path.to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn idempotent_ingestion_returns_original_hash_and_rejects_payload_conflicts() {
+        let mut store = Store::open(":memory:").unwrap();
+        let policy = Policy::default();
+        let event = sample("retry-safe-id", "tenant-a");
+        let decision = policy.evaluate(&event);
+        let first = store.ingest_batch_idempotent(&[(event.clone(),decision.clone())]).unwrap();
+        let retry = store.ingest_batch_idempotent(&[(event.clone(),decision.clone())]).unwrap();
+        assert_eq!(first, retry);
+        assert_eq!(store.event_count().unwrap(), 1);
+        assert_eq!(store.evidence_count().unwrap(), 1);
+        let mut changed = event;
+        changed.resource = "crm/contact/changed".into();
+        assert!(store.ingest_batch_idempotent(&[(changed.clone(),policy.evaluate(&changed))]).is_err());
+        assert_eq!(store.event_count().unwrap(), 1);
+        assert_eq!(store.evidence_count().unwrap(), 1);
     }
 
     #[test]

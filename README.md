@@ -134,7 +134,7 @@ mkdir -p backups recovered
 ./target/release/nexus report --db nexus.db --tenant acme
 ~~~
 
-The CLI accepts one JSON event or an array of up to 10,000 events. A batch is all-or-nothing: invalid events, duplicate event IDs within one tenant, or storage errors prevent partial persistence.
+The CLI accepts one JSON event or an array of up to 10,000 events. A batch is all-or-nothing: invalid events, duplicate event IDs within one tenant, or storage errors prevent partial persistence. HTTP ingestion is retry-safe: exact repeats return the original evidence hash, while reuse of an ID with changed content returns `409`.
 
 ## Policy is explicit
 

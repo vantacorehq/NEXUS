@@ -339,7 +339,7 @@ async fn ingest(
         let mut store = state.store.try_lock().map_err(|_| {
         (StatusCode::SERVICE_UNAVAILABLE, "database is busy; retry the request".into())
     })?;
-        store.ingest_batch(&batch).map_err(|e| {
+        store.ingest_batch_idempotent(&batch).map_err(|e| {
             (StatusCode::CONFLICT, format!("atomic ingestion rejected: {e}"))
         })?
     };
@@ -652,6 +652,28 @@ mod tests {
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn http_ingestion_retry_returns_original_evidence_hash() {
+        let (app, store) = test_router();
+        let payload = event("http-retry-safe");
+        let first = app.clone().oneshot(authorized_request(
+            Method::POST, "/v1/events", payload.clone()
+        )).await.unwrap();
+        assert_eq!(first.status(), StatusCode::OK);
+        let first_body = to_bytes(first.into_body(), 64 * 1024).await.unwrap();
+        let first_json: Value = serde_json::from_slice(&first_body).unwrap();
+        let first_hash = first_json["events"][0]["evidence_hash"].clone();
+        let retry = app.oneshot(authorized_request(
+            Method::POST, "/v1/events", payload
+        )).await.unwrap();
+        assert_eq!(retry.status(), StatusCode::OK);
+        let retry_body = to_bytes(retry.into_body(), 64 * 1024).await.unwrap();
+        let retry_json: Value = serde_json::from_slice(&retry_body).unwrap();
+        assert_eq!(retry_json["events"][0]["evidence_hash"], first_hash);
+        assert_eq!(store.lock().unwrap().event_count().unwrap(), 1);
+        assert_eq!(store.lock().unwrap().evidence_count().unwrap(), 1);
     }
 
     #[tokio::test]

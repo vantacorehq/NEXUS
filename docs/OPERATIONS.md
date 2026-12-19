@@ -8,7 +8,7 @@ NEXUS uses SQLite in WAL mode and automatically migrates schema version 1 databa
 
 Required fields: `event_id` (stable unique source ID within its tenant), `tenant_id`, `actor_id` (nullable; default policy denies null), `event_type`, `resource`, `occurred_at` (positive Unix seconds), `cost_usd` (finite non-negative), and `attributes`.
 
-Use stable event IDs when retrying ingestion. Event IDs are unique within a tenant, so separate tenants may safely use the same source ID. Duplicate IDs within one tenant are rejected and do not create a second evidence record.
+Use stable event IDs when retrying ingestion. Event IDs are unique within a tenant, so separate tenants may safely use the same source ID. The HTTP API returns the original evidence hash for an exact retry of a committed event; reusing the ID with a changed payload returns `409`. Duplicate IDs inside a single batch are rejected. The CLI remains strict and rejects an already-used event ID.
 
 ## Policy behavior
 
