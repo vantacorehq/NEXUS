@@ -4,7 +4,7 @@ A synchronous, dependency-free Python client for the NEXUS HTTP API. Requires Py
 
 ## Quick start
 
-\`\`\`python
+```python
 from nexus_client import NexusClient, NexusAPIError
 
 client = NexusClient("http://127.0.0.1:8080", token="YOUR_TENANT_BEARER_TOKEN")
@@ -13,7 +13,7 @@ try:
     print(client.incidents(status="open"))
 except NexusAPIError as error:
     print(error.status_code, error, error.retry_after)
-\`\`\`
+```
 
 ## Supported operations
 
@@ -23,10 +23,10 @@ except NexusAPIError as error:
 - Incident listing, assignment, acknowledgement, resolution, reopening, and activity history
 - Evidence-chain verification
 
-\`NexusAPIError\` exposes \ `status_code\`, parsed \ `body\`, and \ `retry_after\`. HTTP 429 and 503 responses should be retried according to the service response; ingestion retries must retain original event IDs.
+`NexusAPIError` exposes \ `status_code`, parsed \ `body`, and \ `retry_after`. HTTP 429 and 503 responses should be retried according to the service response; ingestion retries must retain original event IDs.
 
 Run SDK tests from the repository root:
 
-\`\`\`bash
+```bash
 python -m unittest discover -s clients/python/tests -v
-\`\`\`
+```
