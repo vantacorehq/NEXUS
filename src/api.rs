@@ -655,6 +655,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn incident_api_is_tenant_scoped_and_tracks_lifecycle() {
+        let (app, store) = test_router();
+        let policy = Policy::default();
+        let mut own: Event = serde_json::from_value(event("incident-api-own")).unwrap();
+        own.event_type = "credential.export".into();
+        let mut foreign: Event = serde_json::from_value(event("incident-api-foreign")).unwrap();
+        foreign.tenant_id = "tenant-b".into();
+        foreign.event_type = "credential.export".into();
+        let own_decision = policy.evaluate(&own);
+        let foreign_decision = policy.evaluate(&foreign);
+        {
+            let mut store = store.lock().unwrap();
+            store.ingest(&own, &own_decision).unwrap();
+            store.ingest(&foreign, &foreign_decision).unwrap();
+        }
+        let response = app.clone().oneshot(authorized_request(
+            Method::GET, "/v1/incidents?status=open&limit=25", json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let incidents: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(incidents.as_array().unwrap().len(), 1);
+        let incident_id = incidents[0]["incident_id"].as_str().unwrap().to_owned();
+        let foreign_id = store.lock().unwrap()
+            .incidents_for_tenant("tenant-b", None, None, 10, 0).unwrap()[0].incident_id.clone();
+
+        let response = app.clone().oneshot(authorized_request(
+            Method::PATCH, &format!("/v1/incidents/{incident_id}"),
+            json!({"status":"acknowledged","assignee":"incident-response"})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let response = app.clone().oneshot(authorized_request(
+            Method::PATCH, &format!("/v1/incidents/{incident_id}"),
+            json!({"status":"resolved","resolution":"The blocked operation was reviewed."})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let response = app.clone().oneshot(authorized_request(
+            Method::GET, &format!("/v1/incidents/{incident_id}/activity"), json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let history: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(history.as_array().unwrap().len(), 3);
+        let response = app.oneshot(authorized_request(
+            Method::GET, &format!("/v1/incidents/{foreign_id}/activity"), json!({})
+        )).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
     async fn dashboard_is_served_without_authentication() {
         let (app, _) = test_router();
         let response = app.oneshot(
