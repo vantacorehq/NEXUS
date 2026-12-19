@@ -103,7 +103,7 @@ The repository includes a responsive browser dashboard served directly by the NE
 
 <img src="assets/control-room-concept.svg" alt="NEXUS Control Room visual design reference" width="100%"/>
 
-`web/dashboard.html` is the functional interface served by the API.
+`web/dashboard.html` is the functional interface served by the API. The OpenAPI contract is in [`openapi/nexus.yaml`](openapi/nexus.yaml), and a dependency-free Python client is available in [`clients/python`](clients/python/README.md).
 
 ## Quick start
 
@@ -190,6 +190,16 @@ curl -sS -X POST http://127.0.0.1:8080/v1/events \
 All <code>/v1/*</code> routes require a tenant-bound bearer token and are subject to a per-tenant request limit (default 600 per minute; HTTP `429` includes `Retry-After`). The authenticated tenant is enforced server-side; callers cannot choose another tenant for event listing or reports. Evidence verification checks the shared chain but returns only the authenticated tenant's record count, not global chain metadata. Request bodies are capped at 16 MiB and API batches at 1,000 events.
 
 After starting the server, open `http://127.0.0.1:8080/` to use the Control Room. Enter the same tenant token configured in `NEXUS_TENANT_TOKENS`; the dashboard calls the API on the same origin.
+
+## Client integration
+
+The API contract is published as [OpenAPI 3.1](openapi/nexus.yaml). A synchronous Python SDK with no third-party dependencies covers ingestion, filtered event reads, replay, analytics, policy previews, incident workflows, and evidence verification.
+
+\`\`\`bash
+python -m unittest discover -s clients/python/tests -v
+\`\`\`
+
+Example usage: [`examples/python_client.py`](examples/python_client.py).
 
 ## Evidence integrity
 

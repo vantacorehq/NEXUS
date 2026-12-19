@@ -1,0 +1,69 @@
+"""Unit tests for the NEXUS Python SDK; no server or third-party package required."""
+import json
+import unittest
+from io import BytesIO
+from unittest.mock import patch
+from urllib.error import HTTPError
+from nexus_client import NexusAPIError, NexusClient
+
+TOKEN = "t" * 40
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode()
+    def __enter__(self):
+        return self
+    def __exit__(self, *_args):
+        return False
+    def read(self):
+        return self.payload
+
+class NexusClientTests(unittest.TestCase):
+    def setUp(self):
+        self.client = NexusClient("http://127.0.0.1:8080/", TOKEN)
+
+    def test_constructor_rejects_weak_token_and_invalid_timeout(self):
+        with self.assertRaises(ValueError):
+            NexusClient("http://localhost", "short")
+        with self.assertRaises(ValueError):
+            NexusClient("http://localhost", TOKEN, timeout=0)
+
+    @patch("nexus_client.urlopen")
+    def test_ingest_sends_json_and_bearer_token(self, mocked):
+        mocked.return_value = FakeResponse({"accepted": 1, "denied": 0, "events": []})
+        result = self.client.ingest({"event_id": "evt-1"})
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.full_url, "http://127.0.0.1:8080/v1/events")
+        self.assertEqual(request.get_header("Authorization"), "Bearer " + TOKEN)
+        self.assertEqual(request.get_header("Content-type"), "application/json")
+        self.assertEqual(json.loads(request.data), {"event_id": "evt-1"})
+        self.assertEqual(result["accepted"], 1)
+
+    @patch("nexus_client.urlopen")
+    def test_boolean_filters_preserve_false(self, mocked):
+        mocked.return_value = FakeResponse({"events": []})
+        self.client.list_events(allowed=False, min_risk=50)
+        url = mocked.call_args.args[0].full_url
+        self.assertIn("allowed=false", url)
+        self.assertIn("min_risk=50", url)
+
+    @patch("nexus_client.urlopen")
+    def test_incident_ids_are_url_encoded(self, mocked):
+        mocked.return_value = FakeResponse([])
+        self.client.incident_activity("inc/a b")
+        self.assertIn("inc%2Fa%20b", mocked.call_args.args[0].full_url)
+
+    @patch("nexus_client.urlopen")
+    def test_http_errors_preserve_status_and_retry_after(self, mocked):
+        headers = {"Retry-After": "12"}
+        mocked.side_effect = HTTPError(
+            "http://localhost/v1/report", 429, "limited", headers, BytesIO(b'{"message":"slow down"}')
+        )
+        with self.assertRaises(NexusAPIError) as caught:
+            self.client.report()
+        self.assertEqual(caught.exception.status_code, 429)
+        self.assertEqual(caught.exception.retry_after, "12")
+        self.assertEqual(str(caught.exception), "slow down")
+
+if __name__ == "__main__":
+    unittest.main()

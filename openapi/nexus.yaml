@@ -1,0 +1,303 @@
+openapi: 3.1.0
+info:
+  title: NEXUS API
+  version: 0.1.0
+  description: Tenant-scoped event control, policy evaluation, evidence verification, analytics, and incident response.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - TenantBearer: []
+paths:
+  /healthz:
+    get:
+      security: []
+      summary: Process liveness
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+                  service: { type: string, const: nexus }
+  /:
+    get:
+      security: []
+      summary: Browser Control Room
+      responses:
+        '200': { description: Dashboard HTML }
+  /v1/events:
+    get:
+      summary: List tenant events
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: event_type, schema: { type: string, maxLength: 256 } }
+        - { in: query, name: actor_id, schema: { type: string, maxLength: 256 } }
+        - { in: query, name: from, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: to, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: allowed, schema: { type: boolean } }
+        - { in: query, name: min_risk, schema: { type: integer, minimum: 0, maximum: 100 } }
+      responses:
+        '200':
+          description: Tenant event page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenant_id: { type: string }
+                  limit: { type: integer }
+                  offset: { type: integer }
+                  events: { type: array, items: { $ref: '#/components/schemas/EventView' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      summary: Ingest one event or an atomic batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - { $ref: '#/components/schemas/Event' }
+                - { type: array, minItems: 1, maxItems: 1000, items: { $ref: '#/components/schemas/Event' } }
+      responses:
+        '200':
+          description: Atomic event ingestion result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: { type: integer }
+                  denied: { type: integer }
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        event_id: { type: string }
+                        allowed: { type: boolean }
+                        risk_score: { type: integer }
+                        reasons: { type: array, items: { type: string } }
+                        policy_version: { type: string }
+                        evidence_hash: { type: string }
+        '403': { description: Tenant mismatch }
+        '409': { description: Duplicate or atomic batch conflict }
+        '413': { description: Request or batch exceeds configured size }
+  /v1/events/replay:
+    get:
+      summary: Replay tenant events by exclusive evidence cursor
+      parameters:
+        - { in: query, name: after_sequence, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        '200':
+          description: Replay page; advance cursor only after successful processing
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenant_id: { type: string }
+                  after_sequence: { type: integer }
+                  next_sequence: { type: integer }
+                  has_more: { type: boolean }
+                  events:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/EventView' }
+                        - { type: object, properties: { sequence: { type: integer } } }
+        '503': { $ref: '#/components/responses/Busy' }
+  /v1/report:
+    get:
+      summary: Tenant operational report
+      responses:
+        '200':
+          description: Tenant-scoped totals
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenant_id: { type: [string, 'null'] }
+                  event_count: { type: integer }
+                  attributed_cost_usd: { type: number }
+                  policy_denials: { type: integer }
+                  high_risk_events: { type: integer }
+                  evidence_records_total: { type: integer }
+  /v1/analytics:
+    get:
+      summary: Event-type analytics
+      parameters:
+        - { in: query, name: from, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: to, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Tenant-scoped aggregates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenant_id: { type: string }
+                  event_count: { type: integer }
+                  attributed_cost_usd: { type: number }
+                  policy_denials: { type: integer }
+                  high_risk_events: { type: integer }
+                  event_types:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        event_type: { type: string }
+                        events: { type: integer }
+                        attributed_cost_usd: { type: number }
+                        policy_denials: { type: integer }
+                        high_risk_events: { type: integer }
+  /v1/policy/evaluate:
+    post:
+      summary: Evaluate an event without persistence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Event' }
+      responses:
+        '200':
+          description: Policy preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        '403': { description: Tenant mismatch }
+        '422': { description: Event validation failed }
+  /v1/incidents:
+    get:
+      summary: List tenant incidents
+      parameters:
+        - { in: query, name: status, schema: { type: string, enum: [open, acknowledged, resolved] } }
+        - { in: query, name: severity, schema: { type: string, enum: [medium, high, critical] } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Tenant incident queue
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Incident' } }
+  /v1/incidents/{incident_id}:
+    patch:
+      summary: Update incident status or assignee
+      parameters:
+        - { in: path, name: incident_id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [open, acknowledged, resolved] }
+                assignee: { type: string, maxLength: 128 }
+                resolution: { type: string, minLength: 1, maxLength: 2048 }
+      responses:
+        '200':
+          description: Updated incident
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+        '404': { description: Incident not found in authenticated tenant }
+        '422': { description: Invalid transition or missing resolution note }
+  /v1/incidents/{incident_id}/activity:
+    get:
+      summary: Read incident lifecycle activity
+      parameters:
+        - { in: path, name: incident_id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Incident activity entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer }
+                    incident_id: { type: string }
+                    action: { type: string }
+                    detail: { type: string }
+                    occurred_at: { type: integer }
+        '404': { description: Incident not found in authenticated tenant }
+  /v1/evidence/verify:
+    get:
+      summary: Recompute the evidence chain
+      responses:
+        '200':
+          description: Chain verification result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid: { type: boolean }
+                  tenant_records: { type: integer }
+        '409': { description: Evidence integrity failure }
+components:
+  securitySchemes:
+    TenantBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  responses:
+    Unauthorized: { description: Missing or invalid tenant token }
+    RateLimited: { description: Rate limited; response includes Retry-After }
+    Busy: { description: SQLite store busy; retry without advancing replay cursor }
+  schemas:
+    Event:
+      type: object
+      required: [event_id, tenant_id, event_type, resource, occurred_at]
+      properties:
+        event_id: { type: string, maxLength: 256 }
+        tenant_id: { type: string, maxLength: 128 }
+        actor_id: { type: [string, 'null'], maxLength: 256 }
+        event_type: { type: string, maxLength: 256 }
+        resource: { type: string, maxLength: 2048 }
+        occurred_at: { type: integer, minimum: 1, description: Unix timestamp in seconds }
+        cost_usd: { type: number, minimum: 0, default: 0 }
+        attributes: { type: object, additionalProperties: true }
+    Decision:
+      type: object
+      properties:
+        allowed: { type: boolean }
+        risk_score: { type: integer, minimum: 0, maximum: 100 }
+        reasons: { type: array, items: { type: string } }
+        policy_version: { type: string }
+    EventView:
+      type: object
+      properties:
+        event: { $ref: '#/components/schemas/Event' }
+        decision: { $ref: '#/components/schemas/Decision' }
+    Incident:
+      type: object
+      properties:
+        incident_id: { type: string }
+        tenant_id: { type: string }
+        source_event_id: { type: string }
+        severity: { type: string, enum: [medium, high, critical] }
+        status: { type: string, enum: [open, acknowledged, resolved] }
+        title: { type: string }
+        resource: { type: string }
+        risk_score: { type: integer, minimum: 0, maximum: 100 }
+        policy_version: { type: string }
+        reasons: { type: array, items: { type: string } }
+        assignee: { type: [string, 'null'] }
+        resolution: { type: [string, 'null'] }
+        created_at: { type: integer }
+        updated_at: { type: integer }
+        acknowledged_at: { type: [integer, 'null'] }
+        resolved_at: { type: [integer, 'null'] }
