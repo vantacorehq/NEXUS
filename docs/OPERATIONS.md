@@ -16,7 +16,7 @@ Policy denials are stored rather than discarded. The CLI reports ALLOW or DENY, 
 
 ## Container deployment
 
-The repository ships a non-root Docker image and a hardened Compose service. Container health uses `/readyz`, which checks process responsiveness and SQLite availability; `/healthz` is a liveness-only probe. Compose mounts the tenant-token JSON as a container secret, persists `/var/lib/nexus` in a named volume, binds host access to `127.0.0.1:8080`, drops Linux capabilities, and uses a read-only root filesystem. Use a trusted TLS reverse proxy for remote clients. The token secret file must be readable by the container process and protected on the host.
+The repository ships a non-root Docker image and a hardened Compose service. Container health uses `/readyz`, which checks process responsiveness and SQLite availability; `/healthz` is a liveness-only probe. Compose mounts the tenant-token JSON as a container secret, persists `/var/lib/nexus` in a named volume, binds host access to `127.0.0.1:8080`, drops Linux capabilities, and uses a read-only root filesystem. Use a trusted TLS reverse proxy for remote clients. The token secret file must be a regular file, readable by the container process, and have no group/other permission bits on Unix (for example, mode `0400` or `0600`). NEXUS rejects symlinks, special files, and broadly readable token files at startup. Rotate credentials by atomically replacing the mounted secret and restarting the service; existing in-flight requests finish during graceful SIGTERM/SIGINT shutdown. Keep the previous credential available only for the planned overlap window if clients need a coordinated cutover.
 
 ## Signed evidence checkpoints
 

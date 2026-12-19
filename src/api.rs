@@ -201,7 +201,7 @@ struct AnalyticsResponse {
 
 fn load_tenant_tokens() -> anyhow::Result<HashMap<String, String>> {
     let raw_tokens = match env::var("NEXUS_TENANT_TOKENS_FILE") {
-        Ok(path) => std::fs::read_to_string(&path)
+        Ok(path) => read_protected_token_file(&path)
             .with_context(|| format!("reading tenant token secret file {path}"))?,
         Err(env::VarError::NotPresent) => env::var("NEXUS_TENANT_TOKENS")
             .map_err(|_| anyhow::anyhow!(
@@ -243,8 +243,48 @@ pub async fn serve(db: &str, bind: &str, policy: Policy) -> anyhow::Result<()> {
     println!("NEXUS API listening on http://{bind}");
     println!("Protected API: events, replay, analytics, policy preview, incidents, metrics, reports, evidence verification");
     println!("Probes: GET /healthz (liveness), GET /readyz (storage readiness)");
-    axum::serve(listener, app).await?;
+    axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await?;
     Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c().await.expect("failed to install Ctrl+C handler");
+    };
+
+    #[cfg(unix)]
+    {
+        let mut terminate = tokio::signal::unix::signal(
+            tokio::signal::unix::SignalKind::terminate()
+        ).expect("failed to install SIGTERM handler");
+        tokio::select! {
+            _ = ctrl_c => {},
+            _ = terminate.recv() => {},
+        }
+    }
+
+    #[cfg(not(unix))]
+    ctrl_c.await;
+
+    eprintln!("NEXUS shutdown signal received; draining in-flight requests.");
+}
+
+#[cfg(unix)]
+fn read_protected_token_file(path: &str) -> anyhow::Result<String> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = std::fs::symlink_metadata(path)
+        .with_context(|| format!("reading metadata for token secret {path}"))?;
+    anyhow::ensure!(metadata.file_type().is_file(), "tenant token secret must be a regular file, not a symlink or special file");
+    anyhow::ensure!(metadata.mode() & 0o077 == 0,
+        "tenant token secret permissions are too broad; remove group and other access (for example chmod 0400)");
+    std::fs::read_to_string(path).with_context(|| format!("reading token secret {path}"))
+}
+
+#[cfg(not(unix))]
+fn read_protected_token_file(path: &str) -> anyhow::Result<String> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    anyhow::ensure!(metadata.file_type().is_file(), "tenant token secret must be a regular file");
+    std::fs::read_to_string(path).map_err(Into::into)
 }
 
 fn router(state: ApiState) -> Router {
@@ -701,6 +741,19 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
+    #[test]
+    fn token_secret_file_rejects_group_or_world_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("tenant-tokens.json");
+        std::fs::write(&path, r#"{"tenant-a":"01234567890123456789012345678901"}"#).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(read_protected_token_file(path.to_str().unwrap()).is_err());
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o400)).unwrap();
+        assert!(read_protected_token_file(path.to_str().unwrap()).is_ok());
+    }
+
     fn tenant_rate_limiter_isolated_and_refills_after_window() {
         let limiter = TenantRateLimiter::new(1, Duration::from_millis(10));
         assert!(limiter.check("tenant-a").is_ok());
