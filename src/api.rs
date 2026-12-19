@@ -740,7 +740,6 @@ mod tests {
         assert!(parse_tenant_tokens("{}").is_err());
     }
 
-    #[test]
     #[cfg(unix)]
     #[test]
     fn token_secret_file_rejects_group_or_world_permissions() {
@@ -754,6 +753,7 @@ mod tests {
         assert!(read_protected_token_file(path.to_str().unwrap()).is_ok());
     }
 
+    #[test]
     fn tenant_rate_limiter_isolated_and_refills_after_window() {
         let limiter = TenantRateLimiter::new(1, Duration::from_millis(10));
         assert!(limiter.check("tenant-a").is_ok());
