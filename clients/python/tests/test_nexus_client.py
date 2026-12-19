@@ -1,9 +1,12 @@
 """Unit tests for the NEXUS Python SDK; no server or third-party package required."""
 import json
 import unittest
+import sys
+from pathlib import Path
 from io import BytesIO
 from unittest.mock import patch
 from urllib.error import HTTPError
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nexus_client import NexusAPIError, NexusClient
 
 TOKEN = "t" * 40
