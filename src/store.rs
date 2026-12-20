@@ -75,7 +75,8 @@ impl Store {
                     SELECT event_id,tenant_id,actor_id,event_type,resource,occurred_at,cost_usd,payload_json,decision_json FROM events;
                 INSERT INTO evidence_v2(sequence,tenant_id,event_id,previous_hash,payload_json,hash)
                     SELECT e.sequence,v.tenant_id,e.event_id,e.previous_hash,e.payload_json,e.hash
-                    FROM evidence e INNER JOIN events v ON v.event_id=e.event_id;
+                    FROM evidence e INNER JOIN events v
+                      ON v.tenant_id=e.tenant_id AND v.event_id=e.event_id;
                 DROP TABLE evidence;
                 DROP TABLE events;
                 ALTER TABLE events_v2 RENAME TO events;
