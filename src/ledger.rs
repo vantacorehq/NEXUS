@@ -10,9 +10,25 @@ struct HashInput<'a> {
     payload: &'a serde_json::Value,
 }
 
-pub fn calculate_hash(sequence: i64, event_id: &str, previous_hash: &str, payload: &serde_json::Value) -> anyhow::Result<String> {
-    let bytes = serde_json::to_vec(&HashInput { sequence, event_id, previous_hash, payload })?;
-    Ok(format!("{:x}", Sha256::digest(bytes)))
+pub fn calculate_hash(
+    sequence: i64,
+    event_id: &str,
+    previous_hash: &str,
+    payload: &serde_json::Value,
+) -> anyhow::Result<String> {
+    let bytes = serde_json::to_vec(&HashInput {
+        sequence,
+        event_id,
+        previous_hash,
+        payload,
+    })?;
+    let digest = Sha256::digest(bytes);
+    let mut hash = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        write!(&mut hash, "{byte:02x}")?;
+    }
+    Ok(hash)
 }
 
 pub fn verify(records: &[EvidenceRecord]) -> anyhow::Result<()> {
