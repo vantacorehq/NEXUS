@@ -3,7 +3,12 @@ use anyhow::Context;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{fs::{self, File, OpenOptions}, io::Write, path::Path, time::{SystemTime, UNIX_EPOCH}};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::Write,
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SignedCheckpoint {
@@ -39,42 +44,72 @@ impl SignedCheckpoint {
         let chain_head = chain_head.ok_or_else(|| anyhow::anyhow!("verified chain has no head"))?;
         let created_at_unix = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
         let unsigned = UnsignedCheckpoint {
-            version: 1, sequence, chain_head: &chain_head, created_at_unix,
-            key_id: &key_id, public_key: &public_key,
+            version: 1,
+            sequence,
+            chain_head: &chain_head,
+            created_at_unix,
+            key_id: &key_id,
+            public_key: &public_key,
         };
         let signature = signing_key.sign(&serde_json::to_vec(&unsigned)?);
         Ok(Self {
-            version: 1, sequence, chain_head, created_at_unix, key_id, public_key,
+            version: 1,
+            sequence,
+            chain_head,
+            created_at_unix,
+            key_id,
+            public_key,
             signature: encode_hex(&signature.to_bytes()),
         })
     }
 
     pub fn verify(&self, store: &Store, trusted_public_key_hex: &str) -> anyhow::Result<()> {
         anyhow::ensure!(self.version == 1, "unsupported checkpoint version {}", self.version);
-        anyhow::ensure!(self.sequence > 0 && self.created_at_unix > 0, "checkpoint metadata is invalid");
+        anyhow::ensure!(
+            self.sequence > 0 && self.created_at_unix > 0,
+            "checkpoint metadata is invalid"
+        );
         let public_bytes = decode_hex::<32>(trusted_public_key_hex)
             .context("trusted public key must be 32 bytes encoded as 64 hex characters")?;
-        anyhow::ensure!(self.public_key == encode_hex(&public_bytes),
-            "checkpoint public key does not match the independently trusted key");
-        let verifying_key = VerifyingKey::from_bytes(&public_bytes).context("invalid Ed25519 public key")?;
-        anyhow::ensure!(self.key_id == key_id(verifying_key.as_bytes()),
-            "checkpoint key ID does not match the trusted public key");
+        anyhow::ensure!(
+            self.public_key == encode_hex(&public_bytes),
+            "checkpoint public key does not match the independently trusted key"
+        );
+        let verifying_key =
+            VerifyingKey::from_bytes(&public_bytes).context("invalid Ed25519 public key")?;
+        anyhow::ensure!(
+            self.key_id == key_id(verifying_key.as_bytes()),
+            "checkpoint key ID does not match the trusted public key"
+        );
         let unsigned = UnsignedCheckpoint {
-            version: self.version, sequence: self.sequence, chain_head: &self.chain_head,
-            created_at_unix: self.created_at_unix, key_id: &self.key_id, public_key: &self.public_key,
+            version: self.version,
+            sequence: self.sequence,
+            chain_head: &self.chain_head,
+            created_at_unix: self.created_at_unix,
+            key_id: &self.key_id,
+            public_key: &self.public_key,
         };
         let message = serde_json::to_vec(&unsigned)?;
         let signature_bytes = decode_hex::<64>(&self.signature)
             .context("checkpoint signature must be 64 bytes encoded as 128 hex characters")?;
-        verifying_key.verify_strict(&message, &Signature::from_bytes(&signature_bytes))
+        verifying_key
+            .verify_strict(&message, &Signature::from_bytes(&signature_bytes))
             .map_err(|_| anyhow::anyhow!("checkpoint Ed25519 signature is invalid"))?;
-        let (current_sequence, _) = store.verify_evidence_chain()
+        let (current_sequence, _) = store
+            .verify_evidence_chain()
             .context("current evidence chain failed verification")?;
-        anyhow::ensure!(current_sequence >= self.sequence,
-            "database is older than the signed checkpoint ({} < {})", current_sequence, self.sequence);
+        anyhow::ensure!(
+            current_sequence >= self.sequence,
+            "database is older than the signed checkpoint ({} < {})",
+            current_sequence,
+            self.sequence
+        );
         let actual_head = store.evidence_hash_at_sequence(self.sequence)?;
-        anyhow::ensure!(actual_head.as_deref() == Some(self.chain_head.as_str()),
-            "database history does not match the signed checkpoint at sequence {}", self.sequence);
+        anyhow::ensure!(
+            actual_head.as_deref() == Some(self.chain_head.as_str()),
+            "database history does not match the signed checkpoint at sequence {}",
+            self.sequence
+        );
         Ok(())
     }
 
@@ -95,7 +130,7 @@ impl SignedCheckpoint {
 }
 
 fn key_id(public_key: &[u8; 32]) -> String {
-    format!("{:x}", Sha256::digest(public_key))
+    encode_hex(&Sha256::digest(public_key))
 }
 
 fn decode_hex<const N: usize>(input: &str) -> anyhow::Result<[u8; N]> {
@@ -130,7 +165,11 @@ fn encode_hex(bytes: &[u8]) -> String {
 #[cfg(unix)]
 fn open_private_file(path: &Path) -> std::io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
-    OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
 }
 
 #[cfg(not(unix))]
@@ -144,7 +183,9 @@ mod tests {
     use crate::{Event, Policy};
     use serde_json::json;
 
-    fn private_seed() -> String { encode_hex(&[7_u8; 32]) }
+    fn private_seed() -> String {
+        encode_hex(&[7_u8; 32])
+    }
 
     fn event(id: &str) -> Event {
         serde_json::from_value(json!({
@@ -152,7 +193,8 @@ mod tests {
             "event_type": "tool.call", "resource": "test/resource",
             "occurred_at": 1_797_500_000, "cost_usd": 0.1,
             "attributes": {"source":"checkpoint-test","provenance_verified":true}
-        })).unwrap()
+        }))
+        .unwrap()
     }
 
     #[test]
@@ -176,7 +218,9 @@ mod tests {
         tampered.chain_head = "0".repeat(64);
         assert!(tampered.verify(&store, &checkpoint.public_key).is_err());
         let other = SigningKey::from_bytes(&[9_u8; 32]);
-        assert!(checkpoint.verify(&store, &encode_hex(other.verifying_key().as_bytes())).is_err());
+        assert!(checkpoint
+            .verify(&store, &encode_hex(other.verifying_key().as_bytes()))
+            .is_err());
     }
 
     #[test]
@@ -195,7 +239,9 @@ mod tests {
         connection.execute("DELETE FROM evidence WHERE sequence=2", []).unwrap();
         drop(connection);
         let rolled_back = Store::open(database.to_str().unwrap()).unwrap();
-        assert!(checkpoint.verify(&rolled_back, &checkpoint.public_key).is_err());
+        assert!(checkpoint
+            .verify(&rolled_back, &checkpoint.public_key)
+            .is_err());
     }
 
     #[test]
