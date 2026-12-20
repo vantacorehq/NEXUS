@@ -1,3 +1,7 @@
+
+<p align="center">
+  <img src="docs/architecture.svg" alt="Multi-tenant evidence lifecycle" width="100%">
+</p>
 <div align="center">
 
 <img src="assets/nexus-cover.svg" alt="NEXUS intelligence fabric: event intake, policy and risk control, evidence ledger, and trusted operational outcomes" width="100%"/>
