@@ -66,6 +66,37 @@ pub struct EvidenceRecord {
     pub hash: String,
 }
 
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Incident {
+    pub incident_id: String,
+    pub tenant_id: String,
+    pub source_event_id: String,
+    pub severity: String,
+    pub status: String,
+    pub title: String,
+    pub resource: String,
+    pub risk_score: u8,
+    pub policy_version: String,
+    pub reasons: Vec<String>,
+    pub assignee: Option<String>,
+    pub resolution: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub acknowledged_at: Option<i64>,
+    pub resolved_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IncidentActivity {
+    pub id: i64,
+    pub incident_id: String,
+    pub action: String,
+    pub detail: String,
+    pub occurred_at: i64,
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,34 +141,4 @@ mod tests {
     fn accepts_valid_event() {
         assert!(valid_event().validate().is_ok());
     }
-}
-
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Incident {
-    pub incident_id: String,
-    pub tenant_id: String,
-    pub source_event_id: String,
-    pub severity: String,
-    pub status: String,
-    pub title: String,
-    pub resource: String,
-    pub risk_score: u8,
-    pub policy_version: String,
-    pub reasons: Vec<String>,
-    pub assignee: Option<String>,
-    pub resolution: Option<String>,
-    pub created_at: i64,
-    pub updated_at: i64,
-    pub acknowledged_at: Option<i64>,
-    pub resolved_at: Option<i64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct IncidentActivity {
-    pub id: i64,
-    pub incident_id: String,
-    pub action: String,
-    pub detail: String,
-    pub occurred_at: i64,
 }
