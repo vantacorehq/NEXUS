@@ -2,7 +2,13 @@ use nexus::{Event, Policy, Store};
 use serde_json::json;
 use std::time::Instant;
 
+fn percentile(samples: &mut [std::time::Duration], p: usize) -> std::time::Duration {
+    samples.sort_unstable();
+    samples[((samples.len() - 1) * p).div_ceil(100)]
+}
+
 fn main() -> anyhow::Result<()> {
+    const SAMPLES: usize = 21;
     let count = std::env::var("NEXUS_BENCH_EVENTS")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
@@ -29,19 +35,43 @@ fn main() -> anyhow::Result<()> {
         (event, decision)
     }).collect::<Vec<_>>();
 
-    let mut store = Store::open(":memory:")?;
-    let started = Instant::now();
-    let hashes = store.ingest_batch(&batch)?;
-    let elapsed = started.elapsed();
-    anyhow::ensure!(hashes.len() == count, "not every event received an evidence hash");
-    let (verified_records, _) = store.verify_evidence_chain()?;
-    anyhow::ensure!(verified_records == count as i64, "streaming verifier checked {verified_records} records, expected {count}");
+    let mut ingest_samples = Vec::with_capacity(SAMPLES);
+    let mut verify_samples = Vec::with_capacity(SAMPLES);
+    for _ in 0..SAMPLES {
+        let mut store = Store::open(":memory:")?;
+        let started = Instant::now();
+        let hashes = store.ingest_batch(&batch)?;
+        ingest_samples.push(started.elapsed());
+        anyhow::ensure!(hashes.len() == count, "not every event received an evidence hash");
 
-    let seconds = elapsed.as_secs_f64();
-    println!("NEXUS local ingestion benchmark");
-    println!("events: {count}");
-    println!("elapsed: {seconds:.4}s");
-    println!("throughput: {:.0} events/s", count as f64 / seconds);
-    println!("evidence: verified ({count} records)");
+        let started = Instant::now();
+        let (verified_records, _) = store.verify_evidence_chain()?;
+        verify_samples.push(started.elapsed());
+        anyhow::ensure!(verified_records == count as i64, "streaming verifier checked {verified_records} records, expected {count}");
+    }
+
+    let mut ingest_ordered = ingest_samples.clone();
+    let ingest_p50 = percentile(&mut ingest_ordered, 50);
+    let ingest_p99 = percentile(&mut ingest_ordered, 99);
+    let mut verify_ordered = verify_samples.clone();
+    let verify_p50 = percentile(&mut verify_ordered, 50);
+    let verify_p99 = percentile(&mut verify_ordered, 99);
+    let ingest_seconds = ingest_p50.as_secs_f64();
+    let verify_seconds = verify_p50.as_secs_f64();
+
+    println!("NEXUS local ingestion benchmark: samples={SAMPLES} events_per_sample={count}");
+    println!(
+        "ingest: throughput_p50={:.0} events/s latency_p50={:.3} us/event latency_p99={:.3} us/event",
+        count as f64 / ingest_seconds,
+        ingest_seconds * 1e6 / count as f64,
+        ingest_p99.as_secs_f64() * 1e6 / count as f64,
+    );
+    println!(
+        "verify: throughput_p50={:.0} records/s latency_p50={:.3} us/record latency_p99={:.3} us/record",
+        count as f64 / verify_seconds,
+        verify_seconds * 1e6 / count as f64,
+        verify_p99.as_secs_f64() * 1e6 / count as f64,
+    );
+    println!("evidence: verified ({count} records in every sample)");
     Ok(())
 }
