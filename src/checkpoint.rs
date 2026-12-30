@@ -205,7 +205,7 @@ mod tests {
         let checkpoint = SignedCheckpoint::create(&store, &private_seed()).unwrap();
         let second = event("second");
         store.ingest(&second, &Policy::default().evaluate(&second)).unwrap();
-        checkpoint.verify(&store, &checkpoint.public_key).unwrap();
+        assert!(checkpoint.verify(&store, &checkpoint.public_key).is_ok());
     }
 
     #[test]
