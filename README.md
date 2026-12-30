@@ -231,7 +231,7 @@ cargo bench --bench ingestion
 NEXUS_BENCH_EVENTS=100000 cargo bench --bench ingestion
 ~~~
 
-The benchmark measures transactional batch ingestion and then checks every resulting evidence record with the streaming verifier. Results depend on CPU, filesystem, storage, and build configuration; compare controlled runs on equivalent hardware.
+The benchmark measures transactional batch ingestion and streaming evidence verification over 21 independent in-memory samples, reporting p50/p99 latency and p50 throughput for both stages. CI archives the release measurements. Results depend on CPU, SQLite build, and configuration; compare controlled runs on equivalent hardware. The in-memory fixture does not represent durable filesystem latency.
 
 ## Container deployment
 
