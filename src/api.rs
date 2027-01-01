@@ -296,8 +296,8 @@ fn router(state: ApiState) -> Router {
         .route("/policy/evaluate", post(evaluate_policy))
         .route("/metrics", get(metrics))
         .route("/incidents", get(list_incidents))
-        .route("/incidents/:incident_id", patch(update_incident))
-        .route("/incidents/:incident_id/activity", get(incident_activity).post(add_incident_note))
+        .route("/incidents/{incident_id}", patch(update_incident))
+        .route("/incidents/{incident_id}/activity", get(incident_activity).post(add_incident_note))
         .route("/evidence/verify", get(verify))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
