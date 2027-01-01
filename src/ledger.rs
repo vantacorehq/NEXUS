@@ -34,12 +34,36 @@ pub fn calculate_hash(
 pub fn verify(records: &[EvidenceRecord]) -> anyhow::Result<()> {
     let mut previous = "GENESIS".to_string();
     for (index, record) in records.iter().enumerate() {
-        anyhow::ensure!(record.sequence == index as i64 + 1, "sequence gap at record {}", index + 1);
-        anyhow::ensure!(record.previous_hash == previous, "previous hash mismatch at sequence {}", record.sequence);
-        let payload_tenant = record.payload.pointer("/event/tenant_id").and_then(serde_json::Value::as_str);
-        anyhow::ensure!(payload_tenant == Some(record.tenant_id.as_str()), "tenant identity mismatch at sequence {}", record.sequence);
-        let expected = calculate_hash(record.sequence, &record.event_id, &record.previous_hash, &record.payload)?;
-        anyhow::ensure!(record.hash == expected, "hash mismatch at sequence {}", record.sequence);
+        anyhow::ensure!(
+            record.sequence == index as i64 + 1,
+            "sequence gap at record {}",
+            index + 1
+        );
+        anyhow::ensure!(
+            record.previous_hash == previous,
+            "previous hash mismatch at sequence {}",
+            record.sequence
+        );
+        let payload_tenant = record
+            .payload
+            .pointer("/event/tenant_id")
+            .and_then(serde_json::Value::as_str);
+        anyhow::ensure!(
+            payload_tenant == Some(record.tenant_id.as_str()),
+            "tenant identity mismatch at sequence {}",
+            record.sequence
+        );
+        let expected = calculate_hash(
+            record.sequence,
+            &record.event_id,
+            &record.previous_hash,
+            &record.payload,
+        )?;
+        anyhow::ensure!(
+            record.hash == expected,
+            "hash mismatch at sequence {}",
+            record.sequence
+        );
         previous = record.hash.clone();
     }
     Ok(())

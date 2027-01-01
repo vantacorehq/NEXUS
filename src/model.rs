@@ -24,26 +24,76 @@ pub struct Event {
 impl Event {
     pub fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(!self.event_id.trim().is_empty(), "event_id cannot be empty");
-        anyhow::ensure!(self.event_id.len() <= MAX_ID_BYTES, "event_id exceeds {} bytes", MAX_ID_BYTES);
-        anyhow::ensure!(!self.event_id.chars().any(char::is_control), "event_id cannot contain control characters");
-        anyhow::ensure!(!self.tenant_id.trim().is_empty(), "tenant_id cannot be empty");
-        anyhow::ensure!(self.tenant_id.len() <= MAX_TENANT_BYTES, "tenant_id exceeds {} bytes", MAX_TENANT_BYTES);
-        anyhow::ensure!(!self.tenant_id.chars().any(char::is_control), "tenant_id cannot contain control characters");
-        anyhow::ensure!(!self.event_type.trim().is_empty(), "event_type cannot be empty");
-        anyhow::ensure!(self.event_type.len() <= MAX_EVENT_TYPE_BYTES, "event_type exceeds {} bytes", MAX_EVENT_TYPE_BYTES);
-        anyhow::ensure!(!self.event_type.chars().any(char::is_control), "event_type cannot contain control characters");
+        anyhow::ensure!(
+            self.event_id.len() <= MAX_ID_BYTES,
+            "event_id exceeds {} bytes",
+            MAX_ID_BYTES
+        );
+        anyhow::ensure!(
+            !self.event_id.chars().any(char::is_control),
+            "event_id cannot contain control characters"
+        );
+        anyhow::ensure!(
+            !self.tenant_id.trim().is_empty(),
+            "tenant_id cannot be empty"
+        );
+        anyhow::ensure!(
+            self.tenant_id.len() <= MAX_TENANT_BYTES,
+            "tenant_id exceeds {} bytes",
+            MAX_TENANT_BYTES
+        );
+        anyhow::ensure!(
+            !self.tenant_id.chars().any(char::is_control),
+            "tenant_id cannot contain control characters"
+        );
+        anyhow::ensure!(
+            !self.event_type.trim().is_empty(),
+            "event_type cannot be empty"
+        );
+        anyhow::ensure!(
+            self.event_type.len() <= MAX_EVENT_TYPE_BYTES,
+            "event_type exceeds {} bytes",
+            MAX_EVENT_TYPE_BYTES
+        );
+        anyhow::ensure!(
+            !self.event_type.chars().any(char::is_control),
+            "event_type cannot contain control characters"
+        );
         anyhow::ensure!(!self.resource.trim().is_empty(), "resource cannot be empty");
-        anyhow::ensure!(self.resource.len() <= MAX_RESOURCE_BYTES, "resource exceeds {} bytes", MAX_RESOURCE_BYTES);
-        anyhow::ensure!(!self.resource.chars().any(char::is_control), "resource cannot contain control characters");
+        anyhow::ensure!(
+            self.resource.len() <= MAX_RESOURCE_BYTES,
+            "resource exceeds {} bytes",
+            MAX_RESOURCE_BYTES
+        );
+        anyhow::ensure!(
+            !self.resource.chars().any(char::is_control),
+            "resource cannot contain control characters"
+        );
         if let Some(actor) = &self.actor_id {
-            anyhow::ensure!(actor.len() <= MAX_ID_BYTES, "actor_id exceeds {} bytes", MAX_ID_BYTES);
-            anyhow::ensure!(!actor.chars().any(char::is_control), "actor_id cannot contain control characters");
+            anyhow::ensure!(
+                actor.len() <= MAX_ID_BYTES,
+                "actor_id exceeds {} bytes",
+                MAX_ID_BYTES
+            );
+            anyhow::ensure!(
+                !actor.chars().any(char::is_control),
+                "actor_id cannot contain control characters"
+            );
         }
-        anyhow::ensure!(self.occurred_at > 0, "occurred_at must be a positive Unix timestamp");
-        anyhow::ensure!(self.cost_usd.is_finite() && self.cost_usd >= 0.0, "cost_usd must be finite and non-negative");
+        anyhow::ensure!(
+            self.occurred_at > 0,
+            "occurred_at must be a positive Unix timestamp"
+        );
+        anyhow::ensure!(
+            self.cost_usd.is_finite() && self.cost_usd >= 0.0,
+            "cost_usd must be finite and non-negative"
+        );
         let attributes_size = serde_json::to_vec(&self.attributes)?.len();
-        anyhow::ensure!(attributes_size <= MAX_ATTRIBUTES_BYTES,
-            "attributes exceed the {}-byte limit", MAX_ATTRIBUTES_BYTES);
+        anyhow::ensure!(
+            attributes_size <= MAX_ATTRIBUTES_BYTES,
+            "attributes exceed the {}-byte limit",
+            MAX_ATTRIBUTES_BYTES
+        );
         Ok(())
     }
 }
@@ -65,7 +115,6 @@ pub struct EvidenceRecord {
     pub payload: Value,
     pub hash: String,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Incident {
@@ -96,7 +145,6 @@ pub struct IncidentActivity {
     pub occurred_at: i64,
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,9 +152,13 @@ mod tests {
 
     fn valid_event() -> Event {
         Event {
-            event_id: "event-1".into(), tenant_id: "tenant-a".into(),
-            actor_id: Some("agent-1".into()), event_type: "tool.call".into(),
-            resource: "crm/contact/1".into(), occurred_at: 1, cost_usd: 0.1,
+            event_id: "event-1".into(),
+            tenant_id: "tenant-a".into(),
+            actor_id: Some("agent-1".into()),
+            event_type: "tool.call".into(),
+            resource: "crm/contact/1".into(),
+            occurred_at: 1,
+            cost_usd: 0.1,
             attributes: json!({"source":"test"}).as_object().unwrap().clone(),
         }
     }
@@ -133,7 +185,9 @@ mod tests {
     #[test]
     fn rejects_oversized_attributes() {
         let mut event = valid_event();
-        event.attributes.insert("payload".into(), Value::String("x".repeat(70_000)));
+        event
+            .attributes
+            .insert("payload".into(), Value::String("x".repeat(70_000)));
         assert!(event.validate().is_err());
     }
 

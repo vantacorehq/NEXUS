@@ -64,7 +64,11 @@ impl SignedCheckpoint {
     }
 
     pub fn verify(&self, store: &Store, trusted_public_key_hex: &str) -> anyhow::Result<()> {
-        anyhow::ensure!(self.version == 1, "unsupported checkpoint version {}", self.version);
+        anyhow::ensure!(
+            self.version == 1,
+            "unsupported checkpoint version {}",
+            self.version
+        );
         anyhow::ensure!(
             self.sequence > 0 && self.created_at_unix > 0,
             "checkpoint metadata is invalid"
@@ -134,7 +138,11 @@ fn key_id(public_key: &[u8; 32]) -> String {
 }
 
 fn decode_hex<const N: usize>(input: &str) -> anyhow::Result<[u8; N]> {
-    anyhow::ensure!(input.len() == N * 2, "expected {} hexadecimal characters", N * 2);
+    anyhow::ensure!(
+        input.len() == N * 2,
+        "expected {} hexadecimal characters",
+        N * 2
+    );
     let bytes = input.as_bytes();
     let mut output = [0_u8; N];
     for index in 0..N {
@@ -201,10 +209,14 @@ mod tests {
     fn signed_checkpoint_verifies_after_new_events_are_appended() {
         let mut store = Store::open(":memory:").unwrap();
         let first = event("first");
-        store.ingest(&first, &Policy::default().evaluate(&first)).unwrap();
+        store
+            .ingest(&first, &Policy::default().evaluate(&first))
+            .unwrap();
         let checkpoint = SignedCheckpoint::create(&store, &private_seed()).unwrap();
         let second = event("second");
-        store.ingest(&second, &Policy::default().evaluate(&second)).unwrap();
+        store
+            .ingest(&second, &Policy::default().evaluate(&second))
+            .unwrap();
         assert!(checkpoint.verify(&store, &checkpoint.public_key).is_ok());
     }
 
@@ -212,7 +224,9 @@ mod tests {
     fn signed_checkpoint_rejects_tampering_and_untrusted_keys() {
         let mut store = Store::open(":memory:").unwrap();
         let event = event("signed");
-        store.ingest(&event, &Policy::default().evaluate(&event)).unwrap();
+        store
+            .ingest(&event, &Policy::default().evaluate(&event))
+            .unwrap();
         let checkpoint = SignedCheckpoint::create(&store, &private_seed()).unwrap();
         let mut tampered = checkpoint.clone();
         tampered.chain_head = "0".repeat(64);
@@ -231,12 +245,16 @@ mod tests {
             let mut store = Store::open(database.to_str().unwrap()).unwrap();
             for id in ["one", "two"] {
                 let event = event(id);
-                store.ingest(&event, &Policy::default().evaluate(&event)).unwrap();
+                store
+                    .ingest(&event, &Policy::default().evaluate(&event))
+                    .unwrap();
             }
             SignedCheckpoint::create(&store, &private_seed()).unwrap()
         };
         let connection = rusqlite::Connection::open(&database).unwrap();
-        connection.execute("DELETE FROM evidence WHERE sequence=2", []).unwrap();
+        connection
+            .execute("DELETE FROM evidence WHERE sequence=2", [])
+            .unwrap();
         drop(connection);
         let rolled_back = Store::open(database.to_str().unwrap()).unwrap();
         assert!(checkpoint
@@ -251,7 +269,9 @@ mod tests {
         fs::write(&path, b"preserve").unwrap();
         let mut store = Store::open(":memory:").unwrap();
         let event = event("one");
-        store.ingest(&event, &Policy::default().evaluate(&event)).unwrap();
+        store
+            .ingest(&event, &Policy::default().evaluate(&event))
+            .unwrap();
         let checkpoint = SignedCheckpoint::create(&store, &private_seed()).unwrap();
         assert!(checkpoint.write_new(&path).is_err());
         assert_eq!(fs::read(path).unwrap(), b"preserve");
