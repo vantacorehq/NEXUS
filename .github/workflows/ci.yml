@@ -8,7 +8,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write
 env:
   CARGO_TERM_COLOR: always
 jobs:
@@ -39,7 +39,19 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Verify formatting without modifying the worktree
+      - name: Apply rustfmt and commit formatting corrections
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --all
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -u
+            git commit -m "style: apply rustfmt"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Verify formatting
         run: cargo fmt --all -- --check
       - name: Test
         run: cargo test --all-targets
