@@ -39,9 +39,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Format Rust sources
-        run: cargo fmt --all
-      - name: Verify formatting
+      - name: Verify formatting without modifying the worktree
         run: cargo fmt --all -- --check
       - name: Test
         run: cargo test --all-targets
